@@ -1,0 +1,119 @@
+"""
+What does Mini Polo make next?  python engine/plan_next.py <song|lesson> work/plan.json
+Follows the rotations in config.json and the pointers in state/progress.json (advanced only after a
+successful upload, so a failed day simply retries the same item). Writes lyrics (original songs and
+lessons via a free LLM, nursery rhymes from curriculum/rhymes.json), titles, description and the cast.
+"""
+import json, os, pathlib, re, sys, datetime as dt
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "engine"))
+from llm import llm_json  # noqa: E402
+
+CFG = json.loads((ROOT / "config.json").read_text())
+RHY = json.loads((ROOT / "curriculum" / "rhymes.json").read_text())
+STATE = ROOT / "state" / "progress.json"
+kind, out = sys.argv[1], pathlib.Path(sys.argv[2])
+st = json.loads(STATE.read_text()) if STATE.exists() else {}
+get = lambda k: int(st.get(k, 0))
+NUMW = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+LETTERS = sorted(CFG["letters"])
+
+rot = CFG["daily"][f"{kind}_rotation"]
+series = rot[get(f"{kind}_turn") % len(rot)]
+today = dt.datetime.utcnow().strftime("%Y%m%d")
+
+SYSTEM = ("You write for Mini Polo, a gentle, joyful YouTube channel for children aged 1-6 hosted by Polo, a friendly clay "
+          "snow-leopard explorer. Language: very simple English a 3-year-old understands, short lines, lots of repetition, "
+          "warm and encouraging, never scary, never sarcastic, no brand names, no real people, no violence, no food dares, "
+          "nothing a child could copy dangerously. Return JSON only.")
+
+
+def tidy(t):
+    return re.sub(r"\s+", " ", t).strip()
+
+
+plan = {"kind": kind, "series": series, "scene": "day", "props": [], "big": "", "bpm": 116, "mood": "party"}
+
+if kind == "song" and series == "rhymes":
+    key = CFG["rhyme_order"][get("rhymes") % len(CFG["rhyme_order"])]
+    r = RHY[key]
+    plan.update(item=key, title=r["title"], lyrics=r["lyrics"], scene=r.get("scene", "day"), big=r.get("big", ""), bpm=r.get("bpm", 104),
+                mood=r.get("mood", "bouncy"), props=[{"prop": p, "count": 1} for p in r["props"]], original=False)
+    plan["yt_title"] = f"{r['title']} | Nursery Rhymes for Kids | Mini Polo"
+    plan["learn"] = "Sing along with a classic nursery rhyme - rhythm, rhyme and new words."
+
+elif series == "alphabet":
+    L = LETTERS[get(f"alphabet_{kind}") % 26]
+    props = CFG["letters"][L]
+    plan.update(item=L, big=L, props=[{"prop": p, "count": 1} for p in props], original=True)
+    names = ", ".join(p.title() for p in props)
+    if kind == "song":
+        j = llm_json(
+            f"Write an ORIGINAL, catchy phonics song for the letter {L} ({L.lower()}). Name these things, spelled exactly like this, "
+            f"each at least once in Verse 1: {', '.join(props) or '(no objects - use action words that start with ' + L + ')'}. "
+            f"Teach the letter's sound (for example '{L} says ...'). Include the words 'clap' and 'jump' and 'hooray' somewhere, "
+            "and the name 'Mini Polo' once in the chorus. Structure with tags on their own lines: [Verse 1] (4 lines), [Chorus] (4 lines), "
+            "[Verse 2] (4 lines), [Chorus] (same 4 lines), [Outro] (1-2 lines). Lines of 4-8 words. "
+            'JSON: {"title": "...", "lyrics": "..."}', SYSTEM)
+        plan.update(title=tidy(j.get("title") or f"The Letter {L} Song"), lyrics=j["lyrics"])
+        plan["yt_title"] = f"Letter {L} Song" + (f" | {names}" if names else "") + " | ABC Phonics Song for Kids | Mini Polo"
+        plan["learn"] = f"The letter {L}: its sound, and words that start with {L}."
+    else:
+        j = llm_json(
+            f"Write a 2-minute spoken lesson where Polo teaches the letter {L}. 18-24 short lines for Polo to say, in order: "
+            f"greet the kids and say 'Welcome to Mini Polo!'; show big {L} and small {L.lower()}; say the sound three times; draw {L} in the air "
+            f"together step by step; then for each of these, ask 'What's this?' on one line and answer it on the next line, spelled exactly: "
+            f"{', '.join(props) or '(no objects - use jump and other actions)'}; ask the kids to say each word with Polo; one clap-along line "
+            "('Clap with me! Clap, clap, clap!'); a quick recap; and a goodbye ('See you next time on Mini Polo!'). "
+            'JSON: {"title": "...", "lines": ["...", "..."]}', SYSTEM)
+        lines = [tidy(x) for x in j["lines"] if tidy(x)]
+        plan.update(title=tidy(j.get("title") or f"Learn the Letter {L}"), lines=lines, lyrics="[Lesson]\n" + "\n".join(lines), mood="learn", bpm=100)
+        plan["yt_title"] = f"Learn the Letter {L} with Polo" + (f" | {names}" if names else "") + " | Phonics for Toddlers | Mini Polo"
+        plan["learn"] = f"Recognise big {L} and small {L.lower()}, say its sound, and learn {L} words."
+
+elif series == "numbers":
+    n = get(f"numbers_{kind}") % 10 + 1
+    prop = CFG["numbers"][str(n)]
+    plural = prop + ("es" if prop.endswith(("sh", "ch")) else "s")
+    plan.update(item=str(n), big=str(n), props=[{"prop": prop, "count": n}], original=True)
+    counting = ", ".join(NUMW[:n])
+    if kind == "song":
+        j = llm_json(
+            f"Write an ORIGINAL, catchy counting song about counting {n} {plural if n > 1 else prop}. In Verse 1 count them out loud "
+            f"exactly like this, one word per item: '{counting}'. Use the word '{prop}' and the number word '{NUMW[n - 1]}' often. Include 'clap', "
+            "'jump' and 'hooray' somewhere and 'Mini Polo' once in the chorus. Tags on their own lines: [Verse 1], [Chorus] (4 lines), [Verse 2], "
+            '[Chorus] (same), [Outro]. Lines of 4-8 words. JSON: {"title": "...", "lyrics": "..."}', SYSTEM)
+        plan.update(title=tidy(j.get("title") or f"Count to {n}"), lyrics=j["lyrics"], mood="bouncy", bpm=110)
+        plan["yt_title"] = f"Count to {n} Song | Counting {plural.title()} | Numbers Song for Kids | Mini Polo"
+        plan["learn"] = f"Counting from 1 to {n} with {plural}."
+    else:
+        j = llm_json(
+            f"Write a 2-minute spoken lesson where Polo teaches the number {n}. 18-24 short lines, in order: greet ('Welcome to Mini Polo!'); "
+            f"show the number {n}; count {plural} together slowly, one number word per line: {counting}; hold up fingers; ask 'How many?' and "
+            "answer; a clap-along that claps the number of times; a recap; goodbye ('See you next time on Mini Polo!'). "
+            'JSON: {"title": "...", "lines": ["...", "..."]}', SYSTEM)
+        lines = [tidy(x) for x in j["lines"] if tidy(x)]
+        plan.update(title=tidy(j.get("title") or f"Learn the Number {n}"), lines=lines, lyrics="[Lesson]\n" + "\n".join(lines), mood="learn", bpm=100)
+        plan["yt_title"] = f"Learn the Number {n} with Polo | Counting {plural.title()} | Numbers for Toddlers | Mini Polo"
+        plan["learn"] = f"Recognise the number {n} and count to {n}."
+
+plan["id"] = f"{today}-{kind}-{series}-{str(plan.get('item', 'x')).lower().replace(' ', '-')}"
+plan["yt_title"] = plan["yt_title"][:100]
+plan["playlist"] = series + ("_lesson" if kind == "lesson" and series != "rhymes" else "")
+plan["caption"] = CFG["ace_caption"].get(plan["mood"], CFG["ace_caption"]["bouncy"]) + (", traditional nursery rhyme" if not plan.get("original", True) else "")
+plan["hint_words"] = ["Polo", "Mini Polo"] + [p["prop"] for p in plan["props"]] + ([plan["big"]] if plan["big"] else [])
+words = plan["lyrics"]
+plain = "\n".join(l for l in words.splitlines() if not l.strip().startswith("["))
+credit = ("Original song written for Mini Polo." if plan.get("original", True) and kind == "song" else
+          "Traditional nursery rhyme (public domain) with brand-new music by Mini Polo." if kind == "song" else "A Mini Polo lesson.")
+plan["description"] = (f"{plan['title']} with Polo, the friendly clay snow leopard! 🐾\n\n"
+                       f"What your little one learns: {plan['learn']}\n\nSing and move along: clap, jump and dance with Polo!\n\n"
+                       f"{'Lyrics' if kind == 'song' else 'What Polo says'}:\n{plain}\n\n{credit}\nMade with the help of AI tools, in Mini Polo's clay world.\n\n"
+                       "For ages 1-6. Watch together, sing together! New songs and lessons every day.\n#MiniPolo #KidsSongs #NurseryRhymes #Phonics")
+plan["tags"] = ["mini polo", "kids songs", "nursery rhymes", "phonics song", "abc song", "learning for toddlers", "preschool learning",
+                "songs for children", "clay animation", "counting song"] + [p["prop"] for p in plan["props"]]
+out.parent.mkdir(parents=True, exist_ok=True)
+out.write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
+print(json.dumps({k: plan[k] for k in ("id", "title", "yt_title", "big", "props")}, ensure_ascii=False))
+print(plan["lyrics"])

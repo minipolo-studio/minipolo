@@ -1,0 +1,41 @@
+# Checks the connections (YouTube login, Instagram) and tells you exactly what is missing. Safe to run any time.
+name: check-setup
+on: { workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      YT_TOKEN_JSON: ${{ secrets.YT_TOKEN_JSON }}
+      IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+      IG_USER_ID: ${{ secrets.IG_USER_ID }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - run: pip install -q google-api-python-client google-auth
+      - shell: python
+        run: |
+          import json, os, urllib.request
+          ok = True
+          if not os.environ.get("GEMINI_API_KEY"): print("✗ GEMINI_API_KEY secret missing"); ok = False
+          else: print("✓ Gemini key present")
+          try:
+              from google.oauth2.credentials import Credentials
+              from google.auth.transport.requests import Request
+              from googleapiclient.discovery import build
+              c = Credentials.from_authorized_user_info(json.loads(os.environ["YT_TOKEN_JSON"])); c.refresh(Request())
+              ch = build("youtube", "v3", credentials=c).channels().list(part="snippet,status", mine=True).execute()["items"][0]
+              print(f"✓ YouTube: {ch['snippet']['title']} | made for kids: {ch['status'].get('madeForKids')}")
+              if not ch["status"].get("madeForKids"): print("  ! set the channel to 'made for kids' in YouTube Studio > Settings > Channel > Advanced")
+          except Exception as e:
+              print(f"✗ YouTube login: {str(e)[:200]}"); ok = False
+          t, a = os.environ.get("IG_ACCESS_TOKEN"), os.environ.get("IG_USER_ID")
+          if t and a:
+              g = "https://graph.facebook.com/v21.0" if t.startswith("EAA") else "https://graph.instagram.com/v21.0"
+              try:
+                  r = json.loads(urllib.request.urlopen(f"{g}/{a}?fields=username&access_token={t}", timeout=30).read())
+                  print(f"✓ Instagram: @{r.get('username')}")
+              except Exception as e:
+                  print(f"✗ Instagram: {str(e)[:200]}"); ok = False
+          else:
+              print("- Instagram not connected yet (optional): IG_ACCESS_TOKEN / IG_USER_ID")
+          print("\nALL GOOD" if ok else "\nSomething above needs fixing")

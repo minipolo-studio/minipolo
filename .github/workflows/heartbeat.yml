@@ -1,0 +1,47 @@
+# The clock: stays awake ~5.5 h, checks every 10 min what's due, then starts the next heartbeat.
+# (GitHub's own cron is unreliable; these cron lines only restart the chain if it ever breaks.)
+#   song video   : once a day in the song slot (config.json daily.song_slot_utc)
+#   lesson video : once a day in the lesson slot
+#   compilation  : once a week (config.json daily.compilation_weekday_utc, 0 = Monday)
+name: heartbeat
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 */3 * * *"
+concurrency: { group: heartbeat, cancel-in-progress: false }
+permissions: { actions: write, contents: read }
+jobs:
+  beat:
+    if: vars.PAUSED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}", R: "${{ github.repository }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Keep time
+        run: |
+          set +e
+          mins_since() {  # minutes since the newest run of workflow $1 whose title starts with $2
+            t=$(gh run list -R "$R" -w "$1" -L 30 --json createdAt,displayTitle --jq "[.[] | select(.displayTitle | startswith(\"$2\"))][0].createdAt // empty")
+            [ -z "$t" ] && { echo 99999; return; }
+            echo $(( ( $(date -u +%s) - $(date -u -d "$t" +%s) ) / 60 ))
+          }
+          in_slot() { python3 -c "import json,datetime as d,sys;a,b=json.load(open('config.json'))['daily']['$1'];h=d.datetime.utcnow().hour;sys.exit(0 if a<=h<b else 1)"; }
+          END=$(( $(date +%s) + 325*60 ))
+          while [ "$(date +%s)" -lt "$END" ]; do
+            git pull -q 2>/dev/null || true
+            for K in song lesson; do
+              if in_slot ${K}_slot_utc && [ "$(mins_since make-video.yml $K)" -ge 600 ]; then
+                echo "$(date -u +%H:%M) $K slot open -> making today's $K video"
+                gh workflow run make-video.yml -R "$R" --ref main -f kind=$K
+              fi
+            done
+            WD=$(python3 -c "import json;print(json.load(open('config.json'))['daily']['compilation_weekday_utc'])")
+            if [ "$(date -u +%u)" -eq $((WD + 1)) ] && [ "$(date -u +%H)" -ge 6 ] && [ "$(mins_since compile.yml compile)" -ge 8000 ]; then
+              gh workflow run compile.yml -R "$R" --ref main
+            fi
+            sleep 600
+          done
+      - name: Hand over to the next heartbeat
+        if: always()
+        run: gh workflow run heartbeat.yml -R "$R" --ref main

@@ -1,0 +1,245 @@
+# Mini Polo: one complete video, start to finish, no human needed.
+#   plan (what to make + lyrics) -> audio (sung song via ACE-Step, or Polo's spoken lesson + kid-pop bed)
+#   -> listen (beats, words, lyric times) -> clay render: 12 machines for the main video, 6 for two vertical Shorts
+#   -> assemble (sing-along captions, thumbnail, 4 Shorts) -> YouTube (made for kids) + Instagram + state.
+# Shared engines (clay world, music composer, voices, ACE-Step runner) come from the public You-factory repo.
+name: make-video
+run-name: "${{ inputs.kind }}${{ inputs.retry == '1' && ' (retry)' || '' }}"
+on:
+  workflow_dispatch:
+    inputs:
+      kind: { description: "song | lesson", default: "song" }
+      privacy: { description: "public | private (test)", default: "public" }
+      retry: { description: "set by the healer", default: "" }
+permissions: { contents: write, actions: write, issues: write }
+concurrency: { group: make-video, cancel-in-progress: false }
+env:
+  CORE_REPO: Akhilesh-raje/You-factory
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    if: vars.PAUSED != 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: What to make next
+        env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}", OPENROUTER_API_KEY: "${{ secrets.OPENROUTER_API_KEY }}" }
+        run: python engine/plan_next.py "${{ inputs.kind }}" work/plan.json
+      - uses: actions/upload-artifact@v4
+        with: { name: work-plan, path: work, retention-days: 3 }
+
+  audio:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.CORE_REPO }}", path: core }
+      - uses: actions/download-artifact@v4
+        with: { name: work-plan, path: work }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: |
+            3.11
+            3.12
+      - name: Tools
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng >/dev/null
+          python3.12 -m pip install -q numpy scipy soundfile faster-whisper librosa
+      - name: Sing the song (ACE-Step 1.5, CPU)
+        if: inputs.kind == 'song'
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          git clone -q --depth 1 https://github.com/ACE-Step/ACE-Step-1.5.git /tmp/ace
+          cd /tmp/ace && ~/.local/bin/uv sync -q 2>&1 | tail -3
+          sing() { ACE_SEED=$1 ACE_ROOT=/tmp/ace ~/.local/bin/uv run python $GITHUB_WORKSPACE/core/scripts/sing_ace.py \
+                     $GITHUB_WORKSPACE/work/plan.json $GITHUB_WORKSPACE/work 120 2>&1 | grep -vE "it/s\]|%\|" | tail -8; }
+          sing 7
+          cd $GITHUB_WORKSPACE
+          ffmpeg -v error -y -i work/plan-ace.mp3 -ar 48000 -ac 2 work/audio.wav
+          python3.12 engine/timing.py --music work/audio.wav --voice work/audio.wav --plan work/plan.json --out work/timing.json
+          R=$(python3.12 -c "import json;print(json.load(open('work/timing.json'))['heard_ratio'])")
+          echo "words heard ratio: $R"
+          if python3.12 -c "import sys;sys.exit(0 if $R < 0.35 else 1)"; then
+            echo "lyrics came out unclear - singing it again with a new seed"
+            (cd /tmp/ace && sing 23); ffmpeg -v error -y -i work/plan-ace.mp3 -ar 48000 -ac 2 work/audio.wav
+            python3.12 engine/timing.py --music work/audio.wav --voice work/audio.wav --plan work/plan.json --out work/timing.json
+          fi
+      - name: Polo speaks the lesson (Chatterbox, approved voice) over the kid-pop bed
+        if: inputs.kind == 'lesson'
+        run: |
+          python3.11 -m venv /tmp/vk && /tmp/vk/bin/pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          /tmp/vk/bin/pip install -q 'kokoro>=0.9.4' soundfile numpy scipy \
+            'en_core_web_sm@https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl'
+          REFTXT=$(python3 -c "import json;print(json.load(open('config.json'))['voice']['reference_text'])")
+          mkdir -p core/episode && python3 -c "import json,sys;json.dump({'title':'ref','localVoice':'af_sky','localSpeed':1.0,'languageCode':'en-US','scenes':[{'narration':sys.argv[1]}]},open('core/episode/ref.json','w'))" "$REFTXT"
+          (cd core && /tmp/vk/bin/python scripts/tts_local.py episode/ref.json >/dev/null)
+          ffmpeg -v error -y -i core/public/audio/ref/scene-0.mp3 -ar 24000 -ac 1 work/ref.wav
+          python3.11 -m venv /tmp/vc && /tmp/vc/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          /tmp/vc/bin/pip install -q chatterbox-tts soundfile
+          /tmp/vc/bin/python engine/lesson_voice.py work/plan.json work/ref.wav work 2>&1 | grep -vE "it/s|Sampling"
+          python3.12 engine/mix_lesson.py core work
+          python3.12 engine/timing.py --music work/music.wav --voice work/voice.wav --plan work/plan.json --line-times work/line_times.json --out work/timing.json
+      - name: Pick the Shorts
+        run: python3.12 engine/shorts_plan.py work/timing.json work/shorts.json
+      - uses: actions/upload-artifact@v4
+        with: { name: work-audio, path: work, retention-days: 3 }
+
+  render:
+    needs: audio
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { chunk: 0 }
+          - { chunk: 1 }
+          - { chunk: 2 }
+          - { chunk: 3 }
+          - { chunk: 4 }
+          - { chunk: 5 }
+          - { chunk: 6 }
+          - { chunk: 7 }
+          - { chunk: 8 }
+          - { chunk: 9 }
+          - { chunk: 10 }
+          - { chunk: 11 }
+          - { short: 0, part: 0 }
+          - { short: 0, part: 1 }
+          - { short: 0, part: 2 }
+          - { short: 1, part: 0 }
+          - { short: 1, part: 1 }
+          - { short: 1, part: 2 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.CORE_REPO }}", path: core }
+      - uses: actions/download-artifact@v4
+        with: { name: work-audio, path: work }
+      - name: Blender 4.2 LTS
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxkbcommon0 libxrender1 libxxf86vm1 libxfixes3 libsm6 libgl1 libegl1 >/dev/null
+          curl -sSL -o /tmp/b.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+          mkdir -p /tmp/blender && tar -xf /tmp/b.tar.xz -C /tmp/blender --strip-components=1
+      - name: Render clay frames
+        env: { CORE: core, PLAN: work/plan.json, TIMING: work/timing.json }
+        run: |
+          if [ -n "${{ matrix.short }}" ]; then
+            export CLAY_VERTICAL=1 CLAY_LEN=30
+            export CLAY_T0=$(python3 -c "import json;print(json.load(open('work/shorts.json'))['vertical'][${{ matrix.short }}])")
+            export CLAY_START=$(( ${{ matrix.part }} * 240 + 1 )) CLAY_END=$(( ${{ matrix.part }} * 240 + 240 ))
+            NAME="v${{ matrix.short }}-${{ matrix.part }}"
+          else
+            D=$(python3 -c "import json;print(json.load(open('work/timing.json'))['duration'])")
+            PER=$(python3 -c "import math;print(2*math.ceil(math.ceil($D*24)/12/2))")
+            export CLAY_START=$(( ${{ matrix.chunk }} * PER + 1 )) CLAY_END=$(( ${{ matrix.chunk }} * PER + PER ))
+            NAME="main-${{ matrix.chunk }}"
+          fi
+          echo "NAME=$NAME" >> "$GITHUB_ENV"
+          mkdir -p out; START=$(date +%s)
+          /tmp/blender/blender -b --python engine/clay_show.py -- out full 2>&1 | grep -E "Traceback|Error|line [0-9]" | tail -30
+          N=$(ls out/f_*.png 2>/dev/null | wc -l); echo "$NAME: $N frames in $(( $(date +%s) - START )) s"
+          [ "$N" -gt 0 ] || { echo "no frames rendered"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with: { name: "frames-${{ env.NAME }}", path: out, retention-days: 2 }
+
+  publish:
+    needs: [plan, audio, render]
+    if: always() && needs.audio.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      YT_TOKEN_JSON: ${{ secrets.YT_TOKEN_JSON }}
+      IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+      IG_USER_ID: ${{ secrets.IG_USER_ID }}
+      YT_PRIVACY: ${{ inputs.privacy }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.CORE_REPO }}", path: core }
+      - uses: actions/download-artifact@v4
+        with: { name: work-audio, path: work }
+      - uses: actions/download-artifact@v4
+        with: { path: frames/main, pattern: "frames-main-*", merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        with: { path: frames/v0, pattern: "frames-v0-*", merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        with: { path: frames/v1, pattern: "frames-v1-*", merge-multiple: true }
+      - name: Assemble the video, thumbnail and Shorts
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          pip install -q pillow google-api-python-client google-auth
+          FD=core/src/fonts
+          [ "$(ls frames/main/f_*.png 2>/dev/null | wc -l)" -gt 100 ] || { echo "main video frames missing"; exit 1; }
+          python3 engine/subs.py work/timing.json work/main.ass
+          ffmpeg -v error -y -framerate 12 -pattern_type glob -i 'frames/main/f_*.png' -i work/audio.wav \
+            -vf "fps=24,subtitles=work/main.ass:fontsdir=$FD,format=yuv420p" -c:v libx264 -preset veryfast -crf 19 -c:a aac -b:a 192k -shortest work/main.mp4
+          F=$(ls frames/main/f_*.png | sort | awk 'NR==int(0.62*n)+1{print}' n=$(ls frames/main/f_*.png | wc -l)); [ -z "$F" ] && F=$(ls frames/main/f_*.png | tail -1)
+          python3 engine/thumb.py "$F" work/plan.json core work/thumb.jpg
+          L=$(python3 -c "import json;print(json.load(open('work/shorts.json'))['len'])")
+          k=0
+          for i in 0 1; do
+            T0=$(python3 -c "import json;print(json.load(open('work/shorts.json'))['vertical'][$i])")
+            if [ "$(ls frames/v$i/f_*.png 2>/dev/null | wc -l)" -gt 100 ]; then
+              python3 engine/subs.py work/timing.json work/v$i.ass --vertical --t0 $T0 --len $L
+              ffmpeg -v error -y -framerate 12 -pattern_type glob -i "frames/v$i/f_*.png" -ss $T0 -t $L -i work/audio.wav \
+                -vf "fps=24,subtitles=work/v$i.ass:fontsdir=$FD,format=yuv420p" -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 160k -shortest work/short_$k.mp4 && k=$((k+1))
+            fi
+            C0=$(python3 -c "import json;print(json.load(open('work/shorts.json'))['cut'][$i])")
+            TITLE=$(python3 -c "import json,re;print(re.sub(r'[^A-Za-z0-9 !?-]','',json.load(open('work/plan.json'))['title'])[:28])")
+            ffmpeg -v error -y -ss $C0 -t $L -i work/main.mp4 -filter_complex \
+              "[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=20:2,eq=brightness=0.04[bg];[0:v]scale=720:-2[fg];[bg][fg]overlay=0:(H-h)/2,drawtext=fontfile=$FD/ComicRelief-Bold.ttf:text='$TITLE':fontsize=54:fontcolor=white:borderw=6:bordercolor=0xE83C3C:x=(w-text_w)/2:y=210,drawtext=fontfile=$FD/ComicRelief-Bold.ttf:text='mini Polo':fontsize=44:fontcolor=0x2E86DE:borderw=5:bordercolor=white:x=(w-text_w)/2:y=110" \
+              -c:v libx264 -preset veryfast -crf 21 -c:a aac -b:a 160k work/short_$k.mp4 && k=$((k+1))
+          done
+          ls -la work/*.mp4 work/thumb.jpg
+      - name: Upload to YouTube (made for kids)
+        run: python3 engine/upload_yt.py work
+      - name: Keep the song for compilations
+        if: inputs.kind == 'song'
+        run: |
+          ID=$(python3 -c "import json;print(json.load(open('work/plan.json'))['id'])")
+          gh release view library >/dev/null 2>&1 || gh release create library --title "Mini Polo song library" --latest=false --notes "Finished song videos, reused for compilations."
+          cp work/main.mp4 "work/$ID.mp4" && gh release upload library "work/$ID.mp4" --clobber
+      - name: Instagram Reels
+        continue-on-error: true
+        run: python3 engine/upload_ig.py work
+      - name: Record progress
+        if: always()
+        run: |
+          [ -f work/uploaded.json ] && python3 engine/mark_done.py work || true
+          git config user.name "mini-polo-bot" && git config user.email "mini-polo-bot@users.noreply.github.com"
+          git add state && { git diff --cached --quiet || git commit -q -m "published $(python3 -c "import json;print(json.load(open('work/plan.json'))['id'])")"; }
+          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 5; done
+      - name: Report
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          p = json.load(open("work/plan.json")); u = json.load(open("work/uploaded.json")) if os.path.exists("work/uploaded.json") else {}
+          print(f"## {p['yt_title']}")
+          if "long" in u: print(f"- YouTube: https://youtu.be/{u['long']}")
+          for k, v in u.items():
+              if k.startswith("short"): print(f"- Short: https://youtu.be/{v}")
+          if u.get("instagram"): print(f"- Instagram reels: {len(u['instagram'])}")
+          PY
+
+  heal:
+    needs: [plan, audio, render, publish]
+    if: failure() || (always() && needs.publish.result == 'skipped' && needs.plan.result == 'success')
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+    steps:
+      - run: |
+          if [ "${{ inputs.retry }}" != "1" ]; then
+            echo "something failed - trying once more"; sleep 60
+            gh workflow run make-video.yml -R "${{ github.repository }}" --ref main -f kind="${{ inputs.kind }}" -f privacy="${{ inputs.privacy }}" -f retry=1
+          else
+            gh issue create -R "${{ github.repository }}" --title "Mini Polo: ${{ inputs.kind }} video failed twice" \
+              --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} - the next scheduled run will try again. Ask Claude to look if it keeps happening."
+          fi

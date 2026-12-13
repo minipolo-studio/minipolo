@@ -1,0 +1,23 @@
+# Weekly: the latest song videos joined into a ~30-minute sing-along compilation (no new rendering).
+name: compile
+run-name: compile
+on: { workflow_dispatch: {} }
+permissions: { contents: write }
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}", YT_TOKEN_JSON: "${{ secrets.YT_TOKEN_JSON }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: Akhilesh-raje/You-factory, path: core }
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          pip install -q pillow google-api-python-client google-auth
+          python3 engine/compile.py core work && [ -f work/main.mp4 ] && python3 engine/upload_yt.py work || echo "no compilation this week"
+          if [ -f work/uploaded.json ]; then
+            python3 -c "import json,pathlib as p;f=p.Path('state/compilations.json');L=json.loads(f.read_text()) if f.exists() else [];L.append(json.load(open('work/uploaded.json')));f.write_text(json.dumps(L,indent=1))"
+            git config user.name "mini-polo-bot" && git config user.email "mini-polo-bot@users.noreply.github.com"
+            git add state && git commit -q -m "compilation" && git pull -q --rebase origin main && git push -q origin HEAD:main
+          fi

@@ -1,0 +1,42 @@
+{
+ "channel": "Mini Polo",
+ "core_repo": "Akhilesh-raje/You-factory",
+ "made_for_kids": true,
+ "category_id": "27",
+ "language": "en",
+ "daily": {
+  "song_slot_utc": [0, 4],
+  "lesson_slot_utc": [11, 15],
+  "song_rotation": ["alphabet", "rhymes", "alphabet", "numbers"],
+  "lesson_rotation": ["alphabet", "numbers"],
+  "song_seconds": 120,
+  "yt_shorts_per_video": 4,
+  "ig_reels_per_video": 2,
+  "compilation_weekday_utc": 6
+ },
+ "playlists": {
+  "alphabet": "ABC Songs for Kids | Mini Polo",
+  "alphabet_lesson": "Learn the Alphabet with Mini Polo",
+  "numbers": "Counting Songs for Kids | Mini Polo",
+  "numbers_lesson": "Learn Numbers with Mini Polo",
+  "rhymes": "Nursery Rhymes | Mini Polo",
+  "compilation": "Mini Polo Song Compilations"
+ },
+ "letters": {
+  "A": ["apple", "ant", "alligator"], "B": ["ball", "bee", "banana"], "C": ["cat", "cake", "car"], "D": ["dog", "duck", "drum"],
+  "E": ["egg"], "F": ["fish", "frog", "flower"], "G": ["grapes", "gift"], "H": ["hat", "heart"], "I": ["ice cream"], "J": [],
+  "K": ["kite", "key"], "L": ["lion", "lemon", "leaf"], "M": ["moon", "mouse"], "N": ["nest", "nut"], "O": ["orange", "owl"],
+  "P": ["pig", "pear"], "Q": ["crown"], "R": ["rabbit", "rainbow", "rocket"], "S": ["sun", "star", "snail"], "T": ["tree", "turtle"],
+  "U": ["umbrella"], "V": ["van"], "W": ["whale", "watermelon"], "X": ["xylophone"], "Y": ["yo-yo"], "Z": ["zebra"]
+ },
+ "numbers": {"1": "sun", "2": "balloon", "3": "apple", "4": "star", "5": "fish", "6": "egg", "7": "flower", "8": "heart", "9": "orange", "10": "ball"},
+ "rhyme_order": ["twinkle", "abc", "old_macdonald", "baa_baa", "itsy_spider", "humpty", "pat_a_cake", "row_boat", "hickory", "mary_lamb", "hey_diddle", "jack_jill", "ring_around", "this_old_man", "rock_a_bye"],
+ "ace_caption": {
+  "party": "joyful children's song, kid-pop, bouncy and danceable, ukulele, soft glockenspiel, hand claps, soft kick drum, warm bass, sweet young female vocal, sing-along, playful, major key",
+  "bouncy": "cheerful children's nursery song, bouncy, ukulele, marimba, soft claps, light drums, sweet young female vocal, sing-along, happy, major key",
+  "gentle": "gentle children's song, soft acoustic guitar, warm strings, light percussion, sweet young female vocal, calm and happy, major key",
+  "lullaby": "gentle children's lullaby, soft sweet young female vocal, music box, warm strings, gentle piano, slow and calm, dreamy, major key"
+ },
+ "voice": {"reference_text": "Hi there! I love finding new things every day. Shall we go and explore the garden together? It is going to be so much fun!",
+           "kokoro_voice": "af_sky", "exaggeration": 0.85, "cfg": 0.3}
+}

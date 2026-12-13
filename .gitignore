@@ -1,0 +1,6 @@
+work/
+out/
+frames/
+core/
+__pycache__/
+*.pyc

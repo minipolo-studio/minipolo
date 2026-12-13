@@ -26,3 +26,17 @@ optional `IG_ACCESS_TOKEN` + `IG_USER_ID`.
 
 Licences: everything used is free for commercial use (Blender GPL tool, ACE-Step MIT, Chatterbox MIT, Kokoro Apache-2.0,
 our own compositions, public-domain rhymes).
+
+## What every topic makes (same set on all three channels)
+1 long video, 4 Shorts on YouTube, the same 4 clips as Instagram Reels, 1 feed post (a carousel of 5 cards) and 1 Story.
+
+## How songs are made now
+- The length of a song comes from its lyrics (about 5 s a line). Less time per line makes the song model skip lines.
+- Nursery rhymes are sung 2-4 times with a dance break, so a rhyme runs about 2.5 minutes.
+- Two versions of every song are sung at once; the one with more lines really sung is kept (engine/pick.py).
+- Captions are only shown for lines that were actually heard in the audio (engine/align.py). Dance moves use the
+  lyrics' own word times, so Polo never stands still because a word was not recognised.
+
+## Rejections
+If the reviewer rejects a plan (unsafe, copied, wrong teaching) it is never produced or published, not even as private.
+The item is logged in `state/rejections.json` and the next item in the curriculum is made instead (up to 4 tries a run).

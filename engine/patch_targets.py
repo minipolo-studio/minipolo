@@ -7,9 +7,8 @@ render job in make-video.yml:
     video runs those images at 12 a second (ffmpeg -framerate 12 ... -vf fps=24).
   - The main video is split into 14 chunks of PER raw frames each (PER = 2*ceil(ceil(duration*24)/14/2)),
     i.e. PER/2 images = PER/24 seconds of video per chunk.
-  - Each native Short (short_0, short_1) is 30 s split into 3 parts of 240 raw frames = 120 images = 10 s each.
-  - short_2/short_3 are cropped straight out of the finished main.mp4 (not separately rendered), so a problem
-    there is translated into the matching stretch of "main" instead - patching main and reassembling fixes them.
+  - All four Shorts (short_0..short_3) are rendered natively in portrait: 30 s each, split into 3 parts of 240 raw
+    frames = 120 images = 10 s each (targets v0-0 .. v3-2).
   python engine/patch_targets.py work/   -> prints a comma list, e.g. "main-6,v1-1"
 """
 import json, math, pathlib, sys
@@ -47,13 +46,9 @@ for p in qa.get("patch_targets", []):
         a, b = b, a
     if clip == "main":
         targets.update(main_chunks(a, b))
-    elif clip in ("short_0", "short_1"):
+    elif clip in ("short_0", "short_1", "short_2", "short_3"):
         k = int(clip[-1])
         for part in short_parts(a, b):
             targets.add(f"v{k}-{part}")
-    elif clip in ("short_2", "short_3"):
-        k = int(clip[-1]) - 2
-        c0 = shorts["cut"][k]
-        targets.update(main_chunks(c0 + a, c0 + b))
 
 print(",".join(sorted(targets)))

@@ -1,4 +1,5 @@
-"""Pick the 4 Short windows (~30 s each) from the timing: 2 rendered natively vertical, 2 cut down from the main video.
+"""Pick the 4 Short windows (~30 s each) from the timing: all 4 rendered natively in portrait (their own camera, layout and caption safe area).
+("cut" stays in the file, empty, for old readers; the workflow only crops the main video as a safety net.)
   python engine/shorts_plan.py work/timing.json work/shorts.json"""
 import json, sys
 T = json.load(open(sys.argv[1])); dur = T["duration"]; L = 30.0
@@ -13,6 +14,6 @@ for c in cands:
 while len(picked) < 4:  # short songs: overlapping windows are fine
     picked.append(round(min(dur - L - 0.5, (len(picked) * 0.27) * dur), 2))
 picked = picked[:4]
-vert = sorted(picked[:2]); cut = sorted(picked[2:4])
+vert = sorted(picked[:4]); cut = []
 json.dump({"len": L, "vertical": vert, "cut": cut}, open(sys.argv[2], "w"))
 print("shorts:", {"vertical": vert, "cut": cut})

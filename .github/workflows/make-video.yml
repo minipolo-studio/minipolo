@@ -172,6 +172,12 @@ jobs:
           - { short: 1, part: 0 }
           - { short: 1, part: 1 }
           - { short: 1, part: 2 }
+          - { short: 2, part: 0 }
+          - { short: 2, part: 1 }
+          - { short: 2, part: 2 }
+          - { short: 3, part: 0 }
+          - { short: 3, part: 1 }
+          - { short: 3, part: 2 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -217,7 +223,7 @@ jobs:
         run: |
           HAVE=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?per_page=100" --jq '.artifacts[].name')
           MISS=""
-          for t in main-0 main-1 main-2 main-3 main-4 main-5 main-6 main-7 main-8 main-9 main-10 main-11 main-12 main-13 v0-0 v0-1 v0-2 v1-0 v1-1 v1-2; do
+          for t in main-0 main-1 main-2 main-3 main-4 main-5 main-6 main-7 main-8 main-9 main-10 main-11 main-12 main-13 v0-0 v0-1 v0-2 v1-0 v1-1 v1-2 v2-0 v2-1 v2-2 v3-0 v3-1 v3-2; do
             echo "$HAVE" | grep -qx "frames-$t" || MISS="$MISS,$t"
           done
           MISS=${MISS#,}
@@ -253,6 +259,10 @@ jobs:
         with: { path: frames/v0, pattern: "frames-v0-*", merge-multiple: true, run-id: "${{ inputs.reuse_run || github.run_id }}", github-token: "${{ secrets.GITHUB_TOKEN }}" }
       - uses: actions/download-artifact@v4
         with: { path: frames/v1, pattern: "frames-v1-*", merge-multiple: true, run-id: "${{ inputs.reuse_run || github.run_id }}", github-token: "${{ secrets.GITHUB_TOKEN }}" }
+      - uses: actions/download-artifact@v4
+        with: { path: frames/v2, pattern: "frames-v2-*", merge-multiple: true, run-id: "${{ inputs.reuse_run || github.run_id }}", github-token: "${{ secrets.GITHUB_TOKEN }}" }
+      - uses: actions/download-artifact@v4
+        with: { path: frames/v3, pattern: "frames-v3-*", merge-multiple: true, run-id: "${{ inputs.reuse_run || github.run_id }}", github-token: "${{ secrets.GITHUB_TOKEN }}" }
       - name: Overlay any patched chunks (frames-patch-<target> from a patch-video run, over the originals)
         if: inputs.patch_run != '' && inputs.patch_targets != ''
         run: |
@@ -278,20 +288,22 @@ jobs:
           python3 engine/ig_cards.py work core || echo "instagram cards skipped"
           L=$(python3 -c "import json;print(json.load(open('work/shorts.json'))['len'])")
           k=0
-          for i in 0 1; do
+          for i in 0 1 2 3; do
             T0=$(python3 -c "import json;print(json.load(open('work/shorts.json'))['vertical'][$i])")
             if [ "$(ls frames/v$i/f_*.png 2>/dev/null | wc -l)" -gt 100 ]; then
+              # native portrait render (its own camera, layout and caption safe area)
               python3 engine/subs.py work/timing.json work/v$i.ass --vertical --t0 $T0 --len $L
               ffmpeg -v error -y -framerate 12 -pattern_type glob -i "frames/v$i/f_*.png" -ss $T0 -t $L -i work/audio.wav \
                 -vf "fps=24,subtitles=work/v$i.ass:fontsdir=$FD,format=yuv420p" -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 160k -shortest work/short_$k.mp4 && k=$((k+1))
+            else
+              # safety net only: this Short's portrait frames are missing, so cut the same moment out of the main video instead
+              echo "short $i: no portrait frames, using a crop of the main video"
+              TITLE=$(python3 -c "import json,re;print(re.sub(r'[^A-Za-z0-9 !?-]','',json.load(open('work/plan.json'))['title'])[:28])")
+              FS=$(python3 -c "print(max(30, min(54, int(620/(0.62*max(1,len('$TITLE')))))))")
+              ffmpeg -v error -y -ss $T0 -t $L -i work/main.mp4 -filter_complex \
+                "[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=20:2,eq=brightness=0.04[bg];[0:v]scale=720:-2[fg];[bg][fg]overlay=0:(H-h)/2,drawtext=fontfile=$FD/ComicRelief-Bold.ttf:text='$TITLE':fontsize=$FS:fontcolor=white:borderw=6:bordercolor=0xE83C3C:x=(w-text_w)/2:y=210,drawtext=fontfile=$FD/ComicRelief-Bold.ttf:text='mini Polo':fontsize=44:fontcolor=0x2E86DE:borderw=5:bordercolor=white:x=(w-text_w)/2:y=110" \
+                -c:v libx264 -preset veryfast -crf 21 -c:a aac -b:a 160k work/short_$k.mp4 && k=$((k+1))
             fi
-            C0=$(python3 -c "import json;print(json.load(open('work/shorts.json'))['cut'][$i])")
-            TITLE=$(python3 -c "import json,re;print(re.sub(r'[^A-Za-z0-9 !?-]','',json.load(open('work/plan.json'))['title'])[:28])")
-            # shrink the banner font so the whole title fits inside the 720 px wide Short (border included)
-            FS=$(python3 -c "print(max(30, min(54, int(620/(0.62*max(1,len('$TITLE')))))))")
-            ffmpeg -v error -y -ss $C0 -t $L -i work/main.mp4 -filter_complex \
-              "[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=20:2,eq=brightness=0.04[bg];[0:v]scale=720:-2[fg];[bg][fg]overlay=0:(H-h)/2,drawtext=fontfile=$FD/ComicRelief-Bold.ttf:text='$TITLE':fontsize=$FS:fontcolor=white:borderw=6:bordercolor=0xE83C3C:x=(w-text_w)/2:y=210,drawtext=fontfile=$FD/ComicRelief-Bold.ttf:text='mini Polo':fontsize=44:fontcolor=0x2E86DE:borderw=5:bordercolor=white:x=(w-text_w)/2:y=110" \
-              -c:v libx264 -preset veryfast -crf 21 -c:a aac -b:a 160k work/short_$k.mp4 && k=$((k+1))
           done
           ls -la work/*.mp4 work/thumb.jpg
       - name: Final check (length, picture, loudness) - anything wrong is held as private

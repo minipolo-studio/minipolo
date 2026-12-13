@@ -24,6 +24,7 @@ def sh(*a, check=True):
 
 
 def issue(title, body):
+    title = "[escalate] " + title   # a scheduled Claude check-in picks these up and fixes them
     sh("gh", "issue", "create", "-R", REPO, "--title", title, "--body", body, check=False)
 
 

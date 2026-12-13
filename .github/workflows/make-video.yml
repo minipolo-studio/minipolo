@@ -81,7 +81,7 @@ jobs:
           python3.12 -m pip install -q numpy scipy soundfile faster-whisper librosa
       - name: Sing the song (ACE-Step 1.5, CPU), then listen to it
         if: inputs.kind == 'song'
-        env: { CORE: core, WHISPER_MODEL: medium.en, SEED: "${{ matrix.cand == 'a' && '7' || '23' }}" }
+        env: { CORE: core, WHISPER_MODEL: small.en, SEED: "${{ matrix.cand == 'a' && '7' || '23' }}" }
         run: |
           engine/ace_setup.sh
           SECS=$(python3 -c "import json;print(json.load(open('work/plan.json'))['seconds'])")

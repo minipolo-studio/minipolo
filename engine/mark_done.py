@@ -21,6 +21,8 @@ ptr = "rhymes" if s == "rhymes" else f"{s}_{k}"
 # (an item that keeps failing is passed over, not retried forever). Re-publishing an item that was already
 # counted never moves the pointer a second time. A first-time hold leaves it, so the next run makes the item again.
 advance = (not prior and not HELD) or (HELD and prior and all(e.get("held") for e in prior))
+if os.environ.get("BUFFERED") == "true":   # the fill run already moved the pointers when it stored this video
+    advance = False
 if advance:
     st[f"{k}_turn"] = int(st.get(f"{k}_turn", 0)) + 1
     st[ptr] = int(st.get(ptr, 0)) + 1 + int(plan.get("skipped", 0))   # rejected items are passed over for good

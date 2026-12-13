@@ -4,7 +4,8 @@
 #   -> assemble (sing-along captions, thumbnail, 4 Shorts) -> YouTube (made for kids) + Instagram + state.
 # Shared engines (clay world, music composer, voices, ACE-Step runner) come from the public You-factory repo.
 name: make-video
-run-name: "${{ inputs.kind }}${{ inputs.retry == '1' && ' (retry)' || '' }}"
+# fill runs must not start with the kind: the heartbeat would think today's slot was already made
+run-name: "${{ inputs.fill == '1' && format('buffer fill [{0}]', inputs.kind) || format('{0}{1}', inputs.kind, inputs.retry == '1' && ' (retry)' || '') }}"
 on:
   workflow_dispatch:
     inputs:
@@ -14,18 +15,65 @@ on:
       dry_run: { description: "true = make the full video but upload nothing (goes to the previews branch)", default: "false" }
       force: { description: "tests only: what to make, e.g. rhymes:twinkle | alphabet:B | numbers:5", default: "" }
       reuse_run: { description: "publish the finished pieces (audio + frames) of an earlier dry run instead of making them again - give its run id", default: "" }
+      fill: { description: "1 = make a video for the backup buffer (published later by a slot run), upload nothing now", default: "" }
       patch_run: { description: "optional: run id of a patch-video run whose frames-patch-* replace the matching chunks", default: "" }
       patch_targets: { description: "comma list matching patch_run, e.g. main-6,v1-1", default: "" }
       patch_attempt: { description: "set by the publish job: 1 once a patch has been tried, so it is only tried once", default: "0" }
 permissions: { contents: write, actions: write, issues: write }
-concurrency: { group: "make-video-${{ inputs.reuse_run }}", cancel-in-progress: false }
+concurrency: { group: "make-video-${{ inputs.reuse_run }}${{ inputs.fill == '1' && format('fill-{0}', inputs.kind) || '' }}", cancel-in-progress: false }
 env:
   CORE_REPO: Akhilesh-raje/You-factory
 
 jobs:
-  plan:
+  # a slot run publishes the oldest finished video from the backup buffer; only if there is none is one made now.
+  # (This job always runs and only its steps are conditional, so it never makes later jobs "skipped" by itself.)
+  buffered:
     runs-on: ubuntu-latest
-    if: vars.PAUSED != 'true' && inputs.reuse_run == ''
+    outputs: { have: "${{ steps.take.outputs.have }}" }
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      YT_TOKEN_JSON: ${{ secrets.YT_TOKEN_JSON }}
+      IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+      IG_USER_ID: ${{ secrets.IG_USER_ID }}
+      YT_PRIVACY: ${{ inputs.privacy }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - name: Take a finished video from the backup buffer
+        id: take
+        if: vars.PAUSED != 'true' && inputs.fill != '1' && inputs.reuse_run == '' && inputs.dry_run != 'true' && inputs.force == '' && inputs.privacy != 'private' && env.YT_TOKEN_JSON != ''
+        run: python3 engine/buffer.py take "${{ inputs.kind }}"
+      - name: Upload to YouTube (made for kids)
+        if: steps.take.outputs.have == 'true'
+        run: |
+          pip install -q google-api-python-client google-auth
+          python3 engine/upload_yt.py work
+      - name: Keep the song for compilations
+        if: steps.take.outputs.have == 'true' && inputs.kind == 'song'
+        continue-on-error: true
+        run: |
+          ID=$(python3 -c "import json;print(json.load(open('work/plan.json'))['id'])")
+          gh release view library >/dev/null 2>&1 || gh release create library --title "Mini Polo song library" --latest=false --notes "Finished song videos, reused for compilations."
+          cp work/main.mp4 "work/$ID.mp4" && gh release upload library "work/$ID.mp4" --clobber
+      - name: Instagram Reels
+        if: steps.take.outputs.have == 'true'
+        continue-on-error: true
+        run: python3 engine/upload_ig.py work
+      - name: Record progress (and remove the video from the buffer once it is on YouTube)
+        if: always() && steps.take.outputs.have == 'true'
+        env: { BUFFERED: "true", ASSET: "${{ steps.take.outputs.asset }}" }
+        run: |
+          [ -f work/uploaded.json ] || exit 0
+          python3 engine/buffer.py drop
+          python3 engine/mark_done.py work
+          git config user.name "mini-polo-bot" && git config user.email "mini-polo-bot@users.noreply.github.com"
+          git add state && { git diff --cached --quiet || git commit -q -m "published $(python3 -c "import json;print(json.load(open('work/plan.json'))['id'])") (from buffer)"; }
+          for i in 1 2 3; do git pull -q --rebase --autostash origin main && git push -q origin HEAD:main && break; sleep 5; done
+
+  plan:
+    needs: buffered
+    runs-on: ubuntu-latest
+    if: vars.PAUSED != 'true' && inputs.reuse_run == '' && needs.buffered.outputs.have != 'true'
     outputs: { go: "${{ steps.planning.outputs.all == 'true' && 'false' || steps.gate.outputs.go }}", cands: "${{ steps.gate.outputs.cands }}" }
     steps:
       - name: Connected? (never render hours of video that can't be uploaded)
@@ -47,6 +95,7 @@ jobs:
         env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}", OPENROUTER_API_KEY: "${{ secrets.OPENROUTER_API_KEY }}", PLAN_FORCE: "${{ inputs.force }}", GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
         run: |
           mkdir -p work
+          cp state/progress.json work/progress_at_plan.json 2>/dev/null || true
           for SKIP in 0 1 2 3; do
             export PLAN_SKIP=$SKIP; unset REVIEW_FEEDBACK
             python engine/plan_next.py "${{ inputs.kind }}" work/plan.json
@@ -227,7 +276,7 @@ jobs:
             echo "$HAVE" | grep -qx "frames-$t" || MISS="$MISS,$t"
           done
           MISS=${MISS#,}
-          if [ -n "$MISS" ] && [ "${{ inputs.dry_run }}" != "true" ]; then
+          if [ -n "$MISS" ] && [ "${{ inputs.dry_run }}" != "true" ] && [ "${{ inputs.fill }}" != "1" ]; then
             echo "missing chunks: $MISS - patching them"
             gh workflow run patch-video.yml -R "${{ github.repository }}" --ref main -f reuse_run="${{ github.run_id }}" \
               -f targets="$MISS" -f kind="${{ inputs.kind }}" -f privacy="${{ inputs.privacy }}"
@@ -239,6 +288,7 @@ jobs:
     if: always() && vars.PAUSED != 'true' && needs.gaps.outputs.patch != 'true' && (needs.pick.result == 'success' || inputs.reuse_run != '')
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    outputs: { stored: "${{ steps.store.outputs.stored }}", remake: "${{ steps.qa.outputs.remake }}", hold: "${{ steps.qa.outputs.hold }}" }
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       YT_TOKEN_JSON: ${{ secrets.YT_TOKEN_JSON }}
@@ -321,14 +371,14 @@ jobs:
             git add state && git commit -q -m "dumped $(python3 -c "import json;print(json.load(open('work/plan.json'))['id'])")" && for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 5; done
             rm work/uploaded.json
             echo "remake=true" >> "$GITHUB_OUTPUT"
-            gh workflow run make-video.yml -R "${{ github.repository }}" --ref main -f kind="${{ inputs.kind }}" -f privacy="${{ inputs.privacy }}"
+            gh workflow run make-video.yml -R "${{ github.repository }}" --ref main -f kind="${{ inputs.kind }}" -f privacy="${{ inputs.privacy }}" -f fill="${{ inputs.fill }}"
             exit 0
           fi
           HOLD=$(python3 -c "import json;p=json.load(open('work/plan.json'));q=json.load(open('work/qa.json'));print('true' if p.get('hold') or not q['ok'] else 'false')")
           echo "hold=$HOLD" >> "$GITHUB_OUTPUT"
           QAOK=$(python3 -c "import json;print(json.load(open('work/qa.json'))['ok'])")
           VERDICT=$(python3 -c "import json;print(json.load(open('work/qa.json')).get('ai_review',{}).get('verdict','publish'))")
-          if [ "$QAOK" != "True" ] && [ "$VERDICT" = "patch" ] && [ "${{ inputs.dry_run }}" != "true" ] && [ "${{ inputs.patch_attempt }}" != "1" ]; then
+          if [ "$QAOK" != "True" ] && [ "$VERDICT" = "patch" ] && [ "${{ inputs.dry_run }}" != "true" ] && [ "${{ inputs.patch_attempt }}" != "1" ] && [ "${{ inputs.fill }}" != "1" ]; then
             # one or two short, local problems: re-render just that stretch instead of throwing the whole video away.
             # patch-video.yml renders the listed chunks and, when it is done, dispatches the republish itself -
             # we do not wait here (a patch can take hours; no point tying up this runner to watch it).
@@ -345,10 +395,10 @@ jobs:
             # a broken picture is never published: make the video again from scratch, automatically (once)
             echo "remake=true" >> "$GITHUB_OUTPUT"
             echo "QA failed - remaking: $(cat work/qa.json)"
-            gh workflow run make-video.yml -R "${{ github.repository }}" --ref main -f kind="${{ inputs.kind }}" -f privacy="${{ inputs.privacy }}" -f retry=1
+            gh workflow run make-video.yml -R "${{ github.repository }}" --ref main -f kind="${{ inputs.kind }}" -f privacy="${{ inputs.privacy }}" -f retry=1 -f fill="${{ inputs.fill }}"
             exit 0
           fi
-          if [ "$HOLD" = "true" ] && [ "${{ inputs.dry_run }}" != "true" ]; then
+          if [ "$HOLD" = "true" ] && [ "${{ inputs.dry_run }}" != "true" ] && [ "${{ inputs.fill }}" != "1" ]; then
             echo "YT_PRIVACY=private" >> "$GITHUB_ENV"
             gh issue create -R "${{ github.repository }}" --title "Held for your review: $(python3 -c "import json;print(json.load(open('work/plan.json'))['yt_title'][:70])")" \
               --body "Uploaded as PRIVATE (not public), not posted to Instagram. Check it in YouTube Studio and publish it if it's fine.
@@ -368,21 +418,25 @@ jobs:
           cp work/thumb.jpg work/plan.json work/review.json work/qa.json work/post_*.jpg work/story.jpg pv/videos/$ID/ 2>/dev/null || true
           cd pv && git config user.name "mini-polo-bot" && git config user.email "mini-polo-bot@users.noreply.github.com"
           git add -A && git commit -q -m "dry run $ID" && git push -q origin HEAD:previews
+      - name: Store in the backup buffer (fill runs upload nothing)
+        id: store
+        if: inputs.fill == '1' && steps.qa.outputs.remake != 'true' && steps.qa.outputs.hold != 'true'
+        run: python3 engine/buffer.py store work ${{ inputs.dry_run == 'true' && '--test' || '' }}
       - name: Upload to YouTube (made for kids)
-        if: inputs.dry_run != 'true' && steps.qa.outputs.remake != 'true'
+        if: inputs.fill != '1' && inputs.dry_run != 'true' && steps.qa.outputs.remake != 'true'
         run: python3 engine/upload_yt.py work
       - name: Keep the song for compilations
-        if: inputs.kind == 'song' && inputs.dry_run != 'true' && steps.qa.outputs.remake != 'true'
+        if: inputs.kind == 'song' && inputs.fill != '1' && inputs.dry_run != 'true' && steps.qa.outputs.remake != 'true'
         run: |
           ID=$(python3 -c "import json;print(json.load(open('work/plan.json'))['id'])")
           gh release view library >/dev/null 2>&1 || gh release create library --title "Mini Polo song library" --latest=false --notes "Finished song videos, reused for compilations."
           cp work/main.mp4 "work/$ID.mp4" && gh release upload library "work/$ID.mp4" --clobber
       - name: Instagram Reels
-        if: inputs.dry_run != 'true' && steps.qa.outputs.remake != 'true' && steps.qa.outputs.hold != 'true'
+        if: inputs.fill != '1' && inputs.dry_run != 'true' && steps.qa.outputs.remake != 'true' && steps.qa.outputs.hold != 'true'
         continue-on-error: true
         run: python3 engine/upload_ig.py work
       - name: Record progress
-        if: always() && inputs.dry_run != 'true'
+        if: always() && inputs.dry_run != 'true' && inputs.fill != '1'
         env:
           HELD: ${{ steps.qa.outputs.hold }}
         run: |
@@ -405,9 +459,24 @@ jobs:
           if u.get("ig_story"): print("- Instagram story: yes")
           PY
 
+  refill:
+    needs: [buffered, publish]
+    if: >-
+      always() && vars.PAUSED != 'true' && inputs.dry_run != 'true' && inputs.reuse_run == '' && inputs.privacy != 'private' &&
+      (needs.buffered.outputs.have == 'true' || needs.publish.outputs.stored == 'true' ||
+      (inputs.fill != '1' && needs.publish.result == 'success' && needs.publish.outputs.remake != 'true' && needs.publish.outputs.hold != 'true'))
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}", BUFFER_TARGET: "${{ vars.BUFFER_TARGET }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - name: Keep the backup buffer full
+        run: python3 engine/buffer.py refill "${{ inputs.kind }}"
+
+  # a failed fill is not retried by the doctor (it would publish): the next slot's refill starts a new one
   heal:
-    needs: [plan, audio, pick, render, gaps, publish]
-    if: inputs.dry_run != 'true' && needs.gaps.outputs.patch != 'true' && (failure() || (always() && needs.publish.result == 'skipped' && needs.plan.outputs.go == 'true'))
+    needs: [buffered, plan, audio, pick, render, gaps, publish]
+    if: inputs.fill != '1' && inputs.dry_run != 'true' && needs.gaps.outputs.patch != 'true' && (failure() || (always() && needs.publish.result == 'skipped' && needs.plan.outputs.go == 'true'))
     runs-on: ubuntu-latest
     env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
     steps:

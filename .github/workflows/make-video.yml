@@ -11,6 +11,7 @@ on:
       kind: { description: "song | lesson", default: "song" }
       privacy: { description: "public | private (test)", default: "public" }
       retry: { description: "set by the healer", default: "" }
+      dry_run: { description: "true = make the full video but upload nothing (goes to the previews branch)", default: "false" }
 permissions: { contents: write, actions: write, issues: write }
 concurrency: { group: make-video, cancel-in-progress: false }
 env:
@@ -20,18 +21,30 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     if: vars.PAUSED != 'true'
+    outputs: { go: "${{ steps.gate.outputs.go }}" }
     steps:
+      - name: Connected? (never render hours of video that can't be uploaded)
+        id: gate
+        env: { YT: "${{ secrets.YT_TOKEN_JSON }}" }
+        run: |
+          if [ -n "$YT" ] || [ "${{ inputs.dry_run }}" = "true" ]; then echo "go=true" >> "$GITHUB_OUTPUT"
+          else echo "go=false" >> "$GITHUB_OUTPUT"; echo "::notice::YouTube is not connected yet (secret YT_TOKEN_JSON) - nothing made. Run with dry_run=true to test."; fi
       - uses: actions/checkout@v4
+        if: steps.gate.outputs.go == 'true'
       - uses: actions/setup-python@v5
+        if: steps.gate.outputs.go == 'true'
         with: { python-version: "3.12" }
       - name: What to make next
+        if: steps.gate.outputs.go == 'true'
         env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}", OPENROUTER_API_KEY: "${{ secrets.OPENROUTER_API_KEY }}" }
         run: python engine/plan_next.py "${{ inputs.kind }}" work/plan.json
       - uses: actions/upload-artifact@v4
+        if: steps.gate.outputs.go == 'true'
         with: { name: work-plan, path: work, retention-days: 3 }
 
   audio:
     needs: plan
+    if: needs.plan.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
@@ -198,19 +211,32 @@ jobs:
               -c:v libx264 -preset veryfast -crf 21 -c:a aac -b:a 160k work/short_$k.mp4 && k=$((k+1))
           done
           ls -la work/*.mp4 work/thumb.jpg
+      - name: Dry run - keep the result on the previews branch instead of uploading
+        if: inputs.dry_run == 'true'
+        run: |
+          ID=$(python3 -c "import json;print(json.load(open('work/plan.json'))['id'])")
+          git clone -q --depth 1 --branch previews "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" pv
+          mkdir -p pv/videos/$ID
+          ffmpeg -v error -y -i work/main.mp4 -vf scale=960:-2 -c:v libx264 -preset veryfast -crf 24 -c:a aac -b:a 128k pv/videos/$ID/main-small.mp4
+          for f in work/short_*.mp4; do ffmpeg -v error -y -i "$f" -vf scale=540:-2 -c:v libx264 -preset veryfast -crf 25 -c:a aac -b:a 128k "pv/videos/$ID/$(basename "$f")"; done
+          cp work/thumb.jpg work/plan.json pv/videos/$ID/
+          cd pv && git config user.name "mini-polo-bot" && git config user.email "mini-polo-bot@users.noreply.github.com"
+          git add -A && git commit -q -m "dry run $ID" && git push -q origin HEAD:previews
       - name: Upload to YouTube (made for kids)
+        if: inputs.dry_run != 'true'
         run: python3 engine/upload_yt.py work
       - name: Keep the song for compilations
-        if: inputs.kind == 'song'
+        if: inputs.kind == 'song' && inputs.dry_run != 'true'
         run: |
           ID=$(python3 -c "import json;print(json.load(open('work/plan.json'))['id'])")
           gh release view library >/dev/null 2>&1 || gh release create library --title "Mini Polo song library" --latest=false --notes "Finished song videos, reused for compilations."
           cp work/main.mp4 "work/$ID.mp4" && gh release upload library "work/$ID.mp4" --clobber
       - name: Instagram Reels
+        if: inputs.dry_run != 'true'
         continue-on-error: true
         run: python3 engine/upload_ig.py work
       - name: Record progress
-        if: always()
+        if: always() && inputs.dry_run != 'true'
         run: |
           [ -f work/uploaded.json ] && python3 engine/mark_done.py work || true
           git config user.name "mini-polo-bot" && git config user.email "mini-polo-bot@users.noreply.github.com"
@@ -231,14 +257,14 @@ jobs:
 
   heal:
     needs: [plan, audio, render, publish]
-    if: failure() || (always() && needs.publish.result == 'skipped' && needs.plan.result == 'success')
+    if: inputs.dry_run != 'true' && (failure() || (always() && needs.publish.result == 'skipped' && needs.plan.outputs.go == 'true'))
     runs-on: ubuntu-latest
     env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
     steps:
       - run: |
           if [ "${{ inputs.retry }}" != "1" ]; then
             echo "something failed - trying once more"; sleep 60
-            gh workflow run make-video.yml -R "${{ github.repository }}" --ref main -f kind="${{ inputs.kind }}" -f privacy="${{ inputs.privacy }}" -f retry=1
+            gh workflow run make-video.yml -R "${{ github.repository }}" --ref main -f kind="${{ inputs.kind }}" -f privacy="${{ inputs.privacy }}" -f retry=1 -f dry_run=false
           else
             gh issue create -R "${{ github.repository }}" --title "Mini Polo: ${{ inputs.kind }} video failed twice" \
               --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} - the next scheduled run will try again. Ask Claude to look if it keeps happening."

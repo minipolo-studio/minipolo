@@ -232,7 +232,7 @@ if RICH:
     pool = [n_ for n_ in ["cat", "dog", "rabbit", "duck", "pig", "sheep", "frog", "bear", "lion", "owl", "cow", "turtle"] if n_ not in taken and n_ in PROPS]
     rr_ = random.Random(sum(map(ord, str(P.get("id", "x")))))
     rr_.shuffle(pool)
-    for k_, (x_, y_, sc_) in enumerate([(-3.0, 1.3, 0.85), (0.4, 1.9, 0.7), (3.1, 1.1, 0.85)]):
+    for k_, (x_, y_, sc_) in enumerate([(-3.0, 1.3, 0.85), (-1.8, 2.1, 0.7), (3.1, 1.1, 0.85)]):
         if k_ >= len(pool):
             break
         build_, _an = PROPS[pool[k_]]

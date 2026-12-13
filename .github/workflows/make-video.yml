@@ -12,6 +12,7 @@ on:
       privacy: { description: "public | private (test)", default: "public" }
       retry: { description: "set by the healer", default: "" }
       dry_run: { description: "true = make the full video but upload nothing (goes to the previews branch)", default: "false" }
+      force: { description: "tests only: what to make, e.g. rhymes:twinkle | alphabet:B | numbers:5", default: "" }
 permissions: { contents: write, actions: write, issues: write }
 concurrency: { group: make-video, cancel-in-progress: false }
 env:
@@ -38,7 +39,7 @@ jobs:
         with: { python-version: "3.12" }
       - name: What to make next
         if: steps.gate.outputs.go == 'true'
-        env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}", OPENROUTER_API_KEY: "${{ secrets.OPENROUTER_API_KEY }}" }
+        env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}", OPENROUTER_API_KEY: "${{ secrets.OPENROUTER_API_KEY }}", PLAN_FORCE: "${{ inputs.force }}" }
         run: |
           python engine/plan_next.py "${{ inputs.kind }}" work/plan.json
           # the reviewer: safety, age-fit, accuracy, copyright, honest titles - one rewrite if needed, else HOLD

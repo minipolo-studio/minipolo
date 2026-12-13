@@ -18,15 +18,52 @@ st = json.loads(STATE.read_text()) if STATE.exists() else {}
 get = lambda k: int(st.get(k, 0))
 NUMW = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
 LETTERS = sorted(CFG["letters"])
+SOUNDS = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "ah buh kuh duh eh fff guh huh ih juh kuh lll mmm nnn oh puh kwuh rrr sss tuh uh vvv wuh ks yuh zzz".split()))
 
 rot = CFG["daily"][f"{kind}_rotation"]
 series = rot[get(f"{kind}_turn") % len(rot)]
-today = dt.datetime.utcnow().strftime("%Y%m%d")
+FORCE = os.environ.get("PLAN_FORCE", "")          # tests: "rhymes:old_macdonald", "alphabet:B", "numbers:5"
+if FORCE:
+    series = FORCE.split(":")[0]
+today = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d")
 
 SYSTEM = ("You write for Mini Polo, a gentle, joyful YouTube channel for children aged 1-6 hosted by Polo, a friendly clay "
           "snow-leopard explorer. Language: very simple English a 3-year-old understands, short lines, lots of repetition, "
           "warm and encouraging, never scary, never sarcastic, no brand names, no real people, no violence, no food dares, "
           "nothing a child could copy dangerously. Return JSON only.")
+
+
+def ask(prompt, fallback):
+    try:
+        j = llm_json(prompt, SYSTEM)
+        if j and (j.get("lyrics") or j.get("lines")):
+            return j
+    except Exception as e:  # noqa: BLE001
+        print("LLM unavailable, using the built-in template:", str(e)[:200])
+    return fallback
+
+
+def song_template(big, things, sound=None):
+    t = things or ["jump"]
+    a = t[0]; b = t[1] if len(t) > 1 else t[0]
+    return ("[Verse 1]\n" + (f"{big}, {big}, what starts with {big}?\n" if sound else f"Let's count with Polo, here we go!\n") +
+            f"{a.title()}! {b.title()}! Hooray, hooray!\nClap your hands and jump with me,\n" +
+            (f"{big} says {sound}, one, two, three!\n" if sound else f"Count them all, one, two, three!\n") +
+            f"\n[Chorus]\nClap, clap, clap with Polo!\nJump, jump, jump with Polo!\nSing it loud and sing it proud,\nMini Polo, say it loud!\n"
+            f"\n[Verse 2]\nI see a {a}, I see a {b},\nPolo loves them, so do we!\nSpin around and touch the ground,\n{big}, {big}, {big}, what a sound!\n"
+            f"\n[Chorus]\nClap, clap, clap with Polo!\nJump, jump, jump with Polo!\nSing it loud and sing it proud,\nMini Polo, say it loud!\n\n[Outro]\nHooray for {big}!")
+
+
+def lesson_template(big, things, counting=None):
+    L = ["Hello friends! Welcome to Mini Polo!", f"Today we are learning {big}!", f"Look! Here is big {big}!"]
+    if counting:
+        L += ["Let's count together!"] + [w.title() + "!" for w in counting] + ["How many?", f"{counting[-1].title()}! Hooray!"]
+    else:
+        L += [f"Say it with me. {big}! {big}! {big}!", f"Let's draw {big} in the air. Ready? Go!"]
+        for t_ in things:
+            L += ["What's this?", f"It's a {t_}! Can you say {t_}?", f"{t_.title()}! Great job!"]
+    L += ["Clap with me! Clap, clap, clap!", "You did so well today!", "See you next time on Mini Polo!"]
+    return {"title": f"Learn {big} with Polo", "lines": L}
 
 
 def tidy(t):
@@ -36,7 +73,7 @@ def tidy(t):
 plan = {"kind": kind, "series": series, "scene": "day", "props": [], "big": "", "bpm": 116, "mood": "party"}
 
 if kind == "song" and series == "rhymes":
-    key = CFG["rhyme_order"][get("rhymes") % len(CFG["rhyme_order"])]
+    key = FORCE.split(":")[1] if FORCE else CFG["rhyme_order"][get("rhymes") % len(CFG["rhyme_order"])]
     r = RHY[key]
     plan.update(item=key, title=r["title"], lyrics=r["lyrics"], scene=r.get("scene", "day"), big=r.get("big", ""), bpm=r.get("bpm", 104),
                 mood=r.get("mood", "bouncy"), props=[{"prop": p, "count": 1} for p in r["props"]], original=False)
@@ -44,55 +81,55 @@ if kind == "song" and series == "rhymes":
     plan["learn"] = "Sing along with a classic nursery rhyme - rhythm, rhyme and new words."
 
 elif series == "alphabet":
-    L = LETTERS[get(f"alphabet_{kind}") % 26]
+    L = FORCE.split(":")[1] if FORCE else LETTERS[get(f"alphabet_{kind}") % 26]
     props = CFG["letters"][L]
     plan.update(item=L, big=L, props=[{"prop": p, "count": 1} for p in props], original=True)
     names = ", ".join(p.title() for p in props)
     if kind == "song":
-        j = llm_json(
+        j = ask(
             f"Write an ORIGINAL, catchy phonics song for the letter {L} ({L.lower()}). Name these things, spelled exactly like this, "
             f"each at least once in Verse 1: {', '.join(props) or '(no objects - use action words that start with ' + L + ')'}. "
             f"Teach the letter's sound (for example '{L} says ...'). Include the words 'clap' and 'jump' and 'hooray' somewhere, "
             "and the name 'Mini Polo' once in the chorus. Structure with tags on their own lines: [Verse 1] (4 lines), [Chorus] (4 lines), "
             "[Verse 2] (4 lines), [Chorus] (same 4 lines), [Outro] (1-2 lines). Lines of 4-8 words. "
-            'JSON: {"title": "...", "lyrics": "..."}', SYSTEM)
+            'JSON: {"title": "...", "lyrics": "..."}', {"title": f"The Letter {L} Song", "lyrics": song_template(L, props, SOUNDS.get(L, L.lower()))})
         plan.update(title=tidy(j.get("title") or f"The Letter {L} Song"), lyrics=j["lyrics"])
         plan["yt_title"] = f"Letter {L} Song" + (f" | {names}" if names else "") + " | ABC Phonics Song for Kids | Mini Polo"
         plan["learn"] = f"The letter {L}: its sound, and words that start with {L}."
     else:
-        j = llm_json(
+        j = ask(
             f"Write a 2-minute spoken lesson where Polo teaches the letter {L}. 18-24 short lines for Polo to say, in order: "
             f"greet the kids and say 'Welcome to Mini Polo!'; show big {L} and small {L.lower()}; say the sound three times; draw {L} in the air "
             f"together step by step; then for each of these, ask 'What's this?' on one line and answer it on the next line, spelled exactly: "
             f"{', '.join(props) or '(no objects - use jump and other actions)'}; ask the kids to say each word with Polo; one clap-along line "
             "('Clap with me! Clap, clap, clap!'); a quick recap; and a goodbye ('See you next time on Mini Polo!'). "
-            'JSON: {"title": "...", "lines": ["...", "..."]}', SYSTEM)
+            'JSON: {"title": "...", "lines": ["...", "..."]}', lesson_template(L, props))
         lines = [tidy(x) for x in j["lines"] if tidy(x)]
         plan.update(title=tidy(j.get("title") or f"Learn the Letter {L}"), lines=lines, lyrics="[Lesson]\n" + "\n".join(lines), mood="learn", bpm=100)
         plan["yt_title"] = f"Learn the Letter {L} with Polo" + (f" | {names}" if names else "") + " | Phonics for Toddlers | Mini Polo"
         plan["learn"] = f"Recognise big {L} and small {L.lower()}, say its sound, and learn {L} words."
 
 elif series == "numbers":
-    n = get(f"numbers_{kind}") % 10 + 1
+    n = int(FORCE.split(":")[1]) if FORCE else get(f"numbers_{kind}") % 10 + 1
     prop = CFG["numbers"][str(n)]
-    plural = prop + ("es" if prop.endswith(("sh", "ch")) else "s")
+    plural = {"fish": "fish", "sheep": "sheep", "mouse": "mice"}.get(prop, prop + ("es" if prop.endswith(("sh", "ch")) else "s"))
     plan.update(item=str(n), big=str(n), props=[{"prop": prop, "count": n}], original=True)
     counting = ", ".join(NUMW[:n])
     if kind == "song":
-        j = llm_json(
+        j = ask(
             f"Write an ORIGINAL, catchy counting song about counting {n} {plural if n > 1 else prop}. In Verse 1 count them out loud "
             f"exactly like this, one word per item: '{counting}'. Use the word '{prop}' and the number word '{NUMW[n - 1]}' often. Include 'clap', "
             "'jump' and 'hooray' somewhere and 'Mini Polo' once in the chorus. Tags on their own lines: [Verse 1], [Chorus] (4 lines), [Verse 2], "
-            '[Chorus] (same), [Outro]. Lines of 4-8 words. JSON: {"title": "...", "lyrics": "..."}', SYSTEM)
+            '[Chorus] (same), [Outro]. Lines of 4-8 words. JSON: {"title": "...", "lyrics": "..."}', {"title": f"Count to {n}", "lyrics": song_template(str(n), [prop])})
         plan.update(title=tidy(j.get("title") or f"Count to {n}"), lyrics=j["lyrics"], mood="bouncy", bpm=110)
         plan["yt_title"] = f"Count to {n} Song | Counting {plural.title()} | Numbers Song for Kids | Mini Polo"
         plan["learn"] = f"Counting from 1 to {n} with {plural}."
     else:
-        j = llm_json(
+        j = ask(
             f"Write a 2-minute spoken lesson where Polo teaches the number {n}. 18-24 short lines, in order: greet ('Welcome to Mini Polo!'); "
             f"show the number {n}; count {plural} together slowly, one number word per line: {counting}; hold up fingers; ask 'How many?' and "
             "answer; a clap-along that claps the number of times; a recap; goodbye ('See you next time on Mini Polo!'). "
-            'JSON: {"title": "...", "lines": ["...", "..."]}', SYSTEM)
+            'JSON: {"title": "...", "lines": ["...", "..."]}', lesson_template(str(n), [prop], NUMW[:n]))
         lines = [tidy(x) for x in j["lines"] if tidy(x)]
         plan.update(title=tidy(j.get("title") or f"Learn the Number {n}"), lines=lines, lyrics="[Lesson]\n" + "\n".join(lines), mood="learn", bpm=100)
         plan["yt_title"] = f"Learn the Number {n} with Polo | Counting {plural.title()} | Numbers for Toddlers | Mini Polo"

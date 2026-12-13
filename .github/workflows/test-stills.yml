@@ -1,0 +1,43 @@
+# Quick visual check without audio or uploads: a plan, made-up timing, a few clay stills (wide + vertical)
+# pushed to the "previews" branch. Nothing is published.
+name: test-stills
+on:
+  workflow_dispatch:
+    inputs:
+      force: { description: "alphabet:B | numbers:5 | rhymes:old_macdonald ...", default: "alphabet:B" }
+      kind: { description: "song | lesson", default: "song" }
+permissions: { contents: write }
+jobs:
+  stills:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy: { fail-fast: false, matrix: { vertical: ["0", "1"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: Akhilesh-raje/You-factory, path: core }
+      - name: Plan + timing
+        env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}", OPENROUTER_API_KEY: "${{ secrets.OPENROUTER_API_KEY }}", PLAN_FORCE: "${{ inputs.force }}" }
+        run: |
+          python3 engine/plan_next.py "${{ inputs.kind }}" work/plan.json
+          python3 engine/fake_timing.py work/plan.json work/timing.json
+      - name: Blender
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libxi6 libxkbcommon0 libxrender1 libxxf86vm1 libxfixes3 libsm6 libgl1 libegl1 >/dev/null
+          curl -sSL -o /tmp/b.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+          mkdir -p /tmp/blender && tar -xf /tmp/b.tar.xz -C /tmp/blender --strip-components=1
+      - name: Stills
+        env: { CORE: core, PLAN: work/plan.json, TIMING: work/timing.json, CLAY_VERTICAL: "${{ matrix.vertical }}" }
+        run: |
+          mkdir -p out
+          /tmp/blender/blender -b --python engine/clay_show.py -- out stills 2>&1 | grep -E "^still|Traceback|Error|line [0-9]" | tail -40
+          ls out
+      - name: Push to previews
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          git config --global user.name "mini-polo-bot"; git config --global user.email "mini-polo-bot@users.noreply.github.com"
+          git clone -q --depth 1 --branch previews "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" pv 2>/dev/null || {
+            mkdir pv && cd pv && git init -q -b previews && git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" && cd ..; }
+          T=$(echo "${{ inputs.force }}-${{ inputs.kind }}" | tr ':' '-')
+          mkdir -p pv/stills; for f in out/still_*.png; do [ -f "$f" ] && ffmpeg -v error -y -i "$f" -q:v 3 "pv/stills/$T-$(basename "${f%.png}").jpg"; done
+          cd pv && git add -A && git commit -q -m "stills $T" && for i in 1 2 3; do git pull -q --rebase origin previews 2>/dev/null; git push -q origin HEAD:previews && break; sleep 4; done

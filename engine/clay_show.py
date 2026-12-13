@@ -69,7 +69,7 @@ def beat_at(t):
     i = max(0, sum(1 for b in BEATS if b <= t) - 1)
     b0 = BEATS[i] if BEATS else 0
     b1 = BEATS[i + 1] if i + 1 < len(BEATS) else b0 + 0.5
-    return i, (t - b0) / max(1e-3, b1 - b0)
+    return i, min(1.5, max(0.0, (t - b0) / max(1e-3, b1 - b0)))   # before the first beat the phase is 0, never negative
 
 
 # ---------------------------------------------------------------- the big letter / number
@@ -275,6 +275,7 @@ def pose(frame):
         root.location = (-1.0 if not NIGHT else -0.4, 0.0, bounce + hop + hop_ * AMP)
         root.rotation_euler = (0, tilt_ + 0.03 * sway, lean_ + spin + spin_)
         sq = 1 - (0.1 if not NIGHT else 0.06) * land + (0.06 if (hop + hop_) > 0.05 else 0)
+        sq = max(0.5, sq)
         squash.scale = (1 / math.sqrt(sq), 1 / math.sqrt(sq), sq)
         legs["L"].rotation_euler = (lgL, 0, 0); legs["R"].rotation_euler = (lgR, 0, 0)
         neck_extra = (nx_, 0.1 * sway, nz_ + 0.15 * math.sin(math.pi * (bar_i + (bi % 4 + u) / 4)))
@@ -282,6 +283,7 @@ def pose(frame):
         root.location = (-1.0 if not NIGHT else -0.4, 0.0, bounce + hop)
         root.rotation_euler = (0, (0.06 if not NIGHT else 0.09) * sway, (0.12 if not NIGHT else 0.05) * sway + spin)
         sq = 1 - (0.1 if not NIGHT else 0.03) * land + (0.06 if hop > 0.05 else 0)
+        sq = max(0.5, sq)
         squash.scale = (1 / math.sqrt(sq), 1 / math.sqrt(sq), sq)
         stepping = move == 2
         sw = 0.45 * math.sin(math.pi * (bi + u)) if stepping else 0.0

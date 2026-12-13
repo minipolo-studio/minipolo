@@ -48,12 +48,12 @@ def ask(prompt, fallback):
     return fallback
 
 
-def song_template(big, things, sound=None):
+def song_template(big, things, sound=None, counting=None):
     t = things or ["jump"]
     a = t[0]; b = t[1] if len(t) > 1 else t[0]
     return ("[Verse 1]\n" + (f"{big}, {big}, what starts with {big}?\n" if sound else f"Let's count with Polo, here we go!\n") +
             f"{a.title()}! {b.title()}! Hooray, hooray!\nClap your hands and jump with me,\n" +
-            (f"{big} says {sound}, one, two, three!\n" if sound else f"Count them all, one, two, three!\n") +
+            (f"{big} says {sound}, one, two, three!\n" if sound else f"Count them all: {', '.join(counting or ['one', 'two', 'three'])}!\n") +
             f"\n[Chorus]\nClap, clap, clap with Polo!\nJump, jump, jump with Polo!\nSing it loud and sing it proud,\nMini Polo, say it loud!\n"
             f"\n[Verse 2]\nI see " + ", ".join(f"a {x}" for x in t) + ",\nPolo loves them, so do we!\nSpin around and touch the ground,\n{big}, {big}, {big}, what a sound!\n"
             f"\n[Chorus]\nClap, clap, clap with Polo!\nJump, jump, jump with Polo!\nSing it loud and sing it proud,\nMini Polo, say it loud!\n\n[Outro]\nHooray for {big}!")
@@ -125,7 +125,7 @@ elif series == "numbers":
             f"Write an ORIGINAL, catchy counting song about counting {n} {plural if n > 1 else prop}. In Verse 1 count them out loud "
             f"exactly like this, one word per item: '{counting}'. Use the word '{prop}' and the number word '{NUMW[n - 1]}' often. Include 'clap', "
             "'jump' and 'hooray' somewhere and 'Mini Polo' once in the chorus. Tags on their own lines: [Verse 1], [Chorus] (4 lines), [Verse 2], "
-            '[Chorus] (same), [Outro]. Lines of 4-8 words. JSON: {"title": "...", "lyrics": "..."}', {"title": f"Count to {n}", "lyrics": song_template(str(n), [prop])})
+            '[Chorus] (same), [Outro]. Lines of 4-8 words. JSON: {"title": "...", "lyrics": "..."}', {"title": f"Count to {n}", "lyrics": song_template(str(n), [prop], counting=NUMW[:n])})
         plan.update(title=tidy(j.get("title") or f"Count to {n}"), lyrics=j["lyrics"], mood="bouncy", bpm=110)
         plan["yt_title"] = f"Count to {n} Song | Counting {plural.title()} | Numbers Song for Kids | Mini Polo"
         plan["learn"] = f"Counting from 1 to {n} with {plural}."

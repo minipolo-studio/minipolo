@@ -288,7 +288,7 @@ jobs:
             C0=$(python3 -c "import json;print(json.load(open('work/shorts.json'))['cut'][$i])")
             TITLE=$(python3 -c "import json,re;print(re.sub(r'[^A-Za-z0-9 !?-]','',json.load(open('work/plan.json'))['title'])[:28])")
             # shrink the banner font so the whole title fits inside the 720 px wide Short (border included)
-            FS=$(python3 -c "print(max(30, min(54, int(620/(0.62*max(1,len('$TITLE'))))))")
+            FS=$(python3 -c "print(max(30, min(54, int(620/(0.62*max(1,len('$TITLE')))))))")
             ffmpeg -v error -y -ss $C0 -t $L -i work/main.mp4 -filter_complex \
               "[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=20:2,eq=brightness=0.04[bg];[0:v]scale=720:-2[fg];[bg][fg]overlay=0:(H-h)/2,drawtext=fontfile=$FD/ComicRelief-Bold.ttf:text='$TITLE':fontsize=$FS:fontcolor=white:borderw=6:bordercolor=0xE83C3C:x=(w-text_w)/2:y=210,drawtext=fontfile=$FD/ComicRelief-Bold.ttf:text='mini Polo':fontsize=44:fontcolor=0x2E86DE:borderw=5:bordercolor=white:x=(w-text_w)/2:y=110" \
               -c:v libx264 -preset veryfast -crf 21 -c:a aac -b:a 160k work/short_$k.mp4 && k=$((k+1))

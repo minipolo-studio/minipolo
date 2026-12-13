@@ -82,6 +82,9 @@ apple_root.location.z = -50
 # ---------------------------------------------------------------- the cast
 SLOTS = ([(2.2, 0.45), (-2.4, 0.1), (1.6, -0.95), (-2.0, -0.9), (2.7, -0.35)] if BIG else
          [(0.8, 0.2), (2.1, -0.25), (-2.4, 0.1), (1.3, -1.0), (-2.0, -0.9)])
+if VERT:   # inside the narrow portrait frame, in front of / beside Polo and the letter
+    SLOTS = ([(1.0, -0.85), (-0.15, -1.15), (1.2, -0.3), (-1.1, -0.95), (0.3, -0.45)] if BIG else
+             [(0.85, 0.15), (1.05, -0.85), (-0.1, -1.1), (-1.15, -0.9), (1.2, 0.9)])
 cast = []   # (root, appear_time, is_animal, base_scale)
 rs = random.Random(5)
 count_times = [w["start"] for w in WORDS if w["w"] in NUMW]
@@ -97,7 +100,7 @@ for k, item in enumerate(P.get("props", [])[:5]):
             x, y = SLOTS[k % len(SLOTS)]; sc = 1.0; at = first_t
         else:  # counting: a row in front, one more on each counting word
             row, col = divmod(j, 5)            # two neat rows of up to 5, right of Polo
-            x, y = 0.25 + col * 0.55, -0.75 - row * 0.5; sc = 0.45
+            x, y = (0.25 + col * 0.55, -0.75 - row * 0.5) if not VERT else (-0.25 + col * 0.34, -1.0 - row * 0.42); sc = 0.45 if not VERT else 0.34
             later = [c for c in count_times if c >= first_t - 1]
             at = later[j] if j < len(later) else first_t + 0.6 * j
         root_ = empty(f"slot_{name}_{j}", (x, y, 0))
@@ -135,6 +138,7 @@ if NIGHT:
 if VERT:
     scene.render.resolution_x, scene.render.resolution_y = 720, 1280
     cam.data.lens = 32
+XS = 0.62 if VERT else 1.0   # portrait is only ~3 units wide: Polo, the big letter and the props all move in towards the middle
 
 
 # ---------------------------------------------------------------- the choreography (rhymes)
@@ -232,7 +236,7 @@ if RICH:
     pool = [n_ for n_ in ["cat", "dog", "rabbit", "duck", "pig", "sheep", "frog", "bear", "lion", "owl", "cow", "turtle"] if n_ not in taken and n_ in PROPS]
     rr_ = random.Random(sum(map(ord, str(P.get("id", "x")))))
     rr_.shuffle(pool)
-    for k_, (x_, y_, sc_) in enumerate([(-3.0, 1.3, 0.85), (-1.8, 2.1, 0.7), (3.1, 1.1, 0.85)]):
+    for k_, (x_, y_, sc_) in enumerate([(-3.0, 1.3, 0.85), (-1.8, 2.1, 0.7), (3.1, 1.1, 0.85)] if not VERT else [(-1.15, 1.3, 0.6), (0.1, 2.1, 0.5), (1.2, 1.4, 0.6)]):
         if k_ >= len(pool):
             break
         build_, _an = PROPS[pool[k_]]
@@ -272,7 +276,7 @@ def pose(frame):
                 vec = [p_ * (1 - w_) + c_ * w_ for p_, c_ in zip(pv, vec)]
         aL, aR = vec[0:3], vec[3:6]
         lgL, lgR, lean_, tilt_, hop_, spin_, nx_, nz_ = vec[6:14]
-        root.location = (-1.0 if not NIGHT else -0.4, 0.0, bounce + hop + hop_ * AMP)
+        root.location = ((-1.0 if not NIGHT else -0.4) * XS, 0.0, bounce + hop + hop_ * AMP)
         root.rotation_euler = (0, tilt_ + 0.03 * sway, lean_ + spin + spin_)
         sq = 1 - (0.1 if not NIGHT else 0.06) * land + (0.06 if (hop + hop_) > 0.05 else 0)
         sq = max(0.5, sq)
@@ -280,7 +284,7 @@ def pose(frame):
         legs["L"].rotation_euler = (lgL, 0, 0); legs["R"].rotation_euler = (lgR, 0, 0)
         neck_extra = (nx_, 0.1 * sway, nz_ + 0.15 * math.sin(math.pi * (bar_i + (bi % 4 + u) / 4)))
     else:
-        root.location = (-1.0 if not NIGHT else -0.4, 0.0, bounce + hop)
+        root.location = ((-1.0 if not NIGHT else -0.4) * XS, 0.0, bounce + hop)
         root.rotation_euler = (0, (0.06 if not NIGHT else 0.09) * sway, (0.12 if not NIGHT else 0.05) * sway + spin)
         sq = 1 - (0.1 if not NIGHT else 0.03) * land + (0.06 if hop > 0.05 else 0)
         sq = max(0.5, sq)
@@ -326,7 +330,9 @@ def pose(frame):
             hopz = 0.45 * math.exp(-b_ * 2.5) * abs(math.sin(b_ * math.pi / 0.4))
             letter_root.location.z = hopz
             ls = (1 + 0.07 * land, 1 + 0.07 * land, 1 - 0.1 * land) if b_ > 1.2 else (1.1, 1.1, 0.85) if hopz < 0.05 else (1, 1, 1)
-        letter_root.location.x, letter_root.location.y = 1.05, 0.6 if any(i.get("count", 1) > 1 for i in P.get("props", [])) else 0.15
+        if VERT:
+            ls = tuple(v * 0.8 for v in ls)
+        letter_root.location.x, letter_root.location.y = 1.05 * XS, 0.6 if any(i.get("count", 1) > 1 for i in P.get("props", [])) else 0.15
         letter_root.scale = ls
         letter_root.rotation_euler = (0, 0.05 * sway if f > 2 else 0, 0)
     # the cast: pop in when named, then live on the beat
@@ -366,8 +372,8 @@ def pose(frame):
         cam.location = (c_[0] + 0.15 * math.sin(t * 0.15) + (0.3 if NIGHT else 0), c_[1] + 0.5 * cw + 0.15 * math.sin(t * 0.1), c_[2] - 0.05 * cw + (0.3 if NIGHT else 0))
         target.location = (c_[3], c_[4], c_[5] + (0.45 if NIGHT else 0))
     elif VERT:   # portrait: tighter on Polo and the big letter
-        cam.location = (-0.5 + 0.12 * math.sin(t * 0.2), -4.3 + 0.35 * cw, 1.15)
-        target.location = (-0.4, 0.3, 0.85)
+        cam.location = (-0.05 + 0.08 * math.sin(t * 0.2), -4.6 + 0.3 * cw, 1.3)
+        target.location = (-0.05, 0.3, 1.0)
     else:
         cam.location = (-0.2 + 0.35 * math.sin(t * 0.15) + (0.3 if NIGHT else 0), -6.3 + 0.9 * cw + 0.25 * math.sin(t * 0.1),
                         1.5 - 0.1 * cw + (0.3 if NIGHT else 0))

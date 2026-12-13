@@ -1,0 +1,61 @@
+# Lab (no publishing): can the song model sing a LONG rhyme on a free CPU runner - memory, time, and are all the lines sung?
+name: lab-sing
+on:
+  workflow_dispatch:
+    inputs:
+      rhyme: { description: "key in curriculum/rhymes.json", default: "twinkle" }
+      reps: { description: "how many times the rhyme is sung", default: "2" }
+      seed: { description: "seed", default: "7" }
+permissions: { contents: write }
+jobs:
+  sing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy: { fail-fast: false, matrix: { secs: [150, 180] } }
+    env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: Akhilesh-raje/You-factory, path: core }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Plan (rhyme sung N times with a dance break)
+        run: |
+          python3 - <<'PY'
+          import json, re
+          R = json.load(open("curriculum/rhymes.json"))["${{ inputs.rhyme }}"]
+          core = "\n".join(l for l in R["lyrics"].splitlines() if l.strip() and not l.startswith("["))
+          reps = int("${{ inputs.reps }}")
+          parts = ["[Intro]\n"]
+          for r in range(reps):
+              parts.append(f"[Verse {r + 1}]\n" + core + "\n")
+              if r == 0:
+                  parts.append("[Instrumental]\n")
+          parts.append("[Outro]\n")
+          cfg = json.load(open("config.json"))
+          plan = {"lyrics": "\n".join(parts), "caption": cfg["ace_caption"][R.get("mood", "bouncy")] + ", traditional nursery rhyme", "bpm": R.get("bpm", 104), "title": R["title"]}
+          json.dump(plan, open("plan.json", "w"), indent=1); print(plan["lyrics"])
+          PY
+      - name: Set up ACE-Step
+        run: engine/ace_setup.sh
+      - name: Sing
+        env: { CORE: core }
+        run: |
+          START=$(date +%s)
+          engine/sing.sh plan.json out ${{ matrix.secs }} ${{ inputs.seed }}
+          echo "SING TOOK $(( $(date +%s) - START )) s for ${{ matrix.secs }} s of song"
+          ls -la out; ffprobe -v error -show_entries format=duration -of csv=p=0 out/plan-ace.mp3
+      - name: Listen
+        run: |
+          pip install -q numpy librosa faster-whisper soundfile
+          ffmpeg -v error -y -i out/plan-ace.mp3 -ar 48000 -ac 2 out/audio.wav 2>/dev/null || sudo apt-get install -y -qq ffmpeg
+          python3 - <<'PY' > plan_for_lab.json
+          import json; p = json.load(open("plan.json")); print(json.dumps({"lyrics": p["lyrics"]}))
+          PY
+          python engine/align_lab.py out/plan-ace.mp3 plan_for_lab.json medium.en none 2>&1 | grep -v Warning
+      - name: Keep the audio for listening
+        run: |
+          git config --global user.name "mini-polo-bot"; git config --global user.email "mini-polo-bot@users.noreply.github.com"
+          git clone -q --depth 1 --branch previews "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" pv
+          mkdir -p pv/labs && cp out/plan-ace.mp3 pv/labs/sing-${{ inputs.rhyme }}-${{ matrix.secs }}.mp3
+          cd pv && git add -A && git commit -q -m "lab sing ${{ matrix.secs }}" && for i in 1 2 3; do git pull -q --rebase origin previews; git push -q origin HEAD:previews && break; sleep 4; done

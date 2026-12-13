@@ -50,16 +50,16 @@ sphere("planetball", (0, 0, 0), 0.5, (1, 1, 1), "#f2b36d", planet, sub=2, seg=24
 torus("ring", (0, 0, 0), 0.85, 0.07, "#ffd8a0", planet, rot=(math.radians(72), 0, math.radians(-20)), scale=(1, 1, 1))
 stars = []
 r2 = random.Random(4)
-for k in range(26):
-    x, z = r2.uniform(-2.8, 2.8), r2.uniform(1.4, 5.0)
+for k in range(38):
+    x, z = r2.uniform(-3.0, 3.0), r2.uniform(2.3, 6.2)
     if abs(x - 0.85) < 1.5 and 1.9 < z < 4.4:
         continue
     holder = empty(f"skystar{k}", (x, 6.5, z - 0.55))
-    star(holder); holder.scale = (r2.uniform(0.25, 0.5),) * 3
+    star(holder); holder.scale = (r2.uniform(0.35, 0.7),) * 3
     stars.append((holder, r2.uniform(0, math.tau), r2.uniform(1.5, 3.0)))
 
 # ---------------------------------------------------------------- the road in the sky and the car
-P0, P1 = (0.62, 0.35, 0.04), (0.78, 3.0, 2.55)
+P0, P1 = (0.7, 0.9, 0.04), (0.82, 2.75, 1.7)
 
 
 def road(s):
@@ -130,10 +130,10 @@ def pose(frame):
         car_root.location = (x, y, z + 0.02 * math.sin(t * 9))
         yaw = math.atan2(y2 - y, x2 - x); pitch = math.atan2(z2 - z, math.hypot(x2 - x, y2 - y))
         car_root.rotation_euler = (0, -pitch * 0.6, yaw)
-        car_root.scale = (0.8 * pop,) * 3
+        car_root.scale = (0.55 * pop,) * 3
     # camera: starts on Polo, rises with the car, ends looking at the Moon
-    cam.location = (-0.02 + 0.05 * math.sin(t * 0.2), -4.2 + 0.4 * prog, 1.4 + 0.3 * prog)
-    target.location = (0.15 + 0.15 * prog, 0.5 + 1.2 * prog, 1.05 + 1.15 * prog)
+    cam.location = (-0.02 + 0.05 * math.sin(t * 0.2), -4.3 + 0.2 * prog, 1.4 + 0.2 * prog)
+    target.location = (0.15 + 0.1 * prog, 0.5 + 0.8 * prog, 1.1 + 0.8 * prog)
 
 
 bpy.app.handlers.frame_change_pre.append(lambda sc, *_: pose(sc.frame_current))

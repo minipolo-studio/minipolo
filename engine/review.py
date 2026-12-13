@@ -15,6 +15,7 @@ from llm import llm_json
 pf = pathlib.Path(sys.argv[1]); plan = json.loads(pf.read_text(encoding="utf-8"))
 NUMW = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
 text = "\n".join(l for l in plan["lyrics"].splitlines() if not l.strip().startswith("["))
+core = "\n".join(l for l in plan.get("lyrics_core", plan["lyrics"]).splitlines() if not l.strip().startswith("["))   # what the AI reviewer reads
 low = text.lower()
 problems = []
 if plan["series"] == "alphabet":
@@ -59,7 +60,7 @@ Check, strictly:
 TITLE: {plan['yt_title']}
 DESCRIPTION (start): {plan['description'][:700]}
 {'LYRICS' if plan['kind'] == 'song' else 'WHAT POLO SAYS'}:
-{text}
+{core}
 
 Reply JSON: {{"verdict": "pass" | "fix" | "hold",
  "issues": ["..."],
@@ -75,6 +76,8 @@ if ai.get("fixed_title") and len(ai["fixed_title"]) <= 100:
     plan["yt_title"] = ai["fixed_title"]
 if verdict == "fix" and ai.get("fixed_lyrics") and plan.get("original", True) and plan["kind"] == "song":
     plan["lyrics"] = ai["fixed_lyrics"]; verdict = "pass"
+    from longform import seconds_for
+    plan["seconds"] = seconds_for(plan["lyrics"], plan.get("bpm", 110))
 elif verdict == "fix":
     verdict = "pass" if not problems else "hold"
 if problems and verdict == "pass":

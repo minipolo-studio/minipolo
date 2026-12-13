@@ -1,7 +1,29 @@
 {
- "ok": true,
- "problems": [],
- "video_s": 152.0,
- "audio_s": 152.0,
- "lufs": -13.3
+ "ok": false,
+ "problems": [
+  "AI reviewer (patch): main 91.0-93.5s: The captions are garbled and unreadable due to two lines of text overlapping each other."
+ ],
+ "video_s": 136.166667,
+ "audio_s": 136.18,
+ "lufs": -13.3,
+ "ai_review": {
+  "verdict": "patch",
+  "problems": [
+   {
+    "clip": "main",
+    "start_s": 91.0,
+    "end_s": 93.5,
+    "what": "The captions are garbled and unreadable due to two lines of text overlapping each other."
+   }
+  ],
+  "note": "The animation is charming and high quality throughout, needing only a quick patch to fix one overlapping subtitle line at 01:32."
+ },
+ "patch_targets": [
+  {
+   "clip": "main",
+   "start_s": 91.0,
+   "end_s": 93.5,
+   "what": "The captions are garbled and unreadable due to two lines of text overlapping each other."
+  }
+ ]
 }

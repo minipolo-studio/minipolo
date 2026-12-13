@@ -289,7 +289,8 @@ jobs:
           L=$(python3 -c "import json;print(json.load(open('work/shorts.json'))['len'])")
           k=0
           for i in 0 1 2 3; do
-            T0=$(python3 -c "import json;print(json.load(open('work/shorts.json'))['vertical'][$i])")
+            # windows = portrait ones + (old runs only) the ones that used to be cropped, so a republish of an older run still works
+            T0=$(python3 -c "import json;d=json.load(open('work/shorts.json'));print((d['vertical']+d.get('cut',[]))[$i])")
             if [ "$(ls frames/v$i/f_*.png 2>/dev/null | wc -l)" -gt 100 ]; then
               # native portrait render (its own camera, layout and caption safe area)
               python3 engine/subs.py work/timing.json work/v$i.ass --vertical --t0 $T0 --len $L

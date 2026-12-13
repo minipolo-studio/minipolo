@@ -1,0 +1,59 @@
+{
+ "kind": "song",
+ "series": "rhymes",
+ "scene": "night",
+ "props": [
+  {
+   "prop": "star",
+   "count": 1
+  },
+  {
+   "prop": "moon",
+   "count": 1
+  }
+ ],
+ "big": "",
+ "bpm": 90,
+ "mood": "lullaby",
+ "item": "twinkle",
+ "title": "Twinkle Twinkle Little Star",
+ "lyrics": "[Intro]\n\n[Verse 1]\nTwinkle, twinkle, little star,\nHow I wonder what you are!\nUp above the world so high,\nLike a diamond in the sky.\n\n[Chorus]\nTwinkle, twinkle, little star,\nHow I wonder what you are!\n\n[Verse 2]\nWhen the blazing sun is gone,\nWhen he nothing shines upon,\nThen you show your little light,\nTwinkle, twinkle, all the night.\n\n[Chorus]\nTwinkle, twinkle, little star,\nHow I wonder what you are!\n\n[Instrumental]\n\n[Verse 1]\nTwinkle, twinkle, little star,\nHow I wonder what you are!\nUp above the world so high,\nLike a diamond in the sky.\n\n[Chorus]\nTwinkle, twinkle, little star,\nHow I wonder what you are!\n\n[Verse 2]\nWhen the blazing sun is gone,\nWhen he nothing shines upon,\nThen you show your little light,\nTwinkle, twinkle, all the night.\n\n[Chorus]\nTwinkle, twinkle, little star,\nHow I wonder what you are!\n\n[Outro]",
+ "lyrics_core": "[Verse 1]\nTwinkle, twinkle, little star,\nHow I wonder what you are!\nUp above the world so high,\nLike a diamond in the sky.\n\n[Chorus]\nTwinkle, twinkle, little star,\nHow I wonder what you are!\n\n[Verse 2]\nWhen the blazing sun is gone,\nWhen he nothing shines upon,\nThen you show your little light,\nTwinkle, twinkle, all the night.\n\n[Chorus]\nTwinkle, twinkle, little star,\nHow I wonder what you are!",
+ "original": false,
+ "yt_title": "Twinkle Twinkle Little Star | Nursery Rhymes for Kids | Mini Polo",
+ "learn": "Sing along with a classic nursery rhyme - rhythm, rhyme and new words.",
+ "id": "20261213-song-rhymes-twinkle",
+ "playlist": "rhymes",
+ "caption": "gentle children's lullaby, soft sweet young female vocal, music box, warm strings, gentle piano, slow and calm, dreamy, major key, traditional nursery rhyme",
+ "hint_words": [
+  "Polo",
+  "Mini Polo",
+  "star",
+  "moon"
+ ],
+ "seconds": 152,
+ "description": "Twinkle Twinkle Little Star with Polo, the friendly clay snow leopard! 🐾\n\nWhat your little one learns: Sing along with a classic nursery rhyme - rhythm, rhyme and new words.\n\nSing and move along: clap, jump and dance with Polo!\n\nLyrics:\nTwinkle, twinkle, little star,\nHow I wonder what you are!\nUp above the world so high,\nLike a diamond in the sky.\n\nTwinkle, twinkle, little star,\nHow I wonder what you are!\n\nWhen the blazing sun is gone,\nWhen he nothing shines upon,\nThen you show your little light,\nTwinkle, twinkle, all the night.\n\nTwinkle, twinkle, little star,\nHow I wonder what you are!\n\nTraditional nursery rhyme (public domain) with brand-new music by Mini Polo.\nMade with the help of AI tools, in Mini Polo's clay world.\n\nFor ages 1-6. Watch together, sing together! New songs and lessons every day.\n#MiniPolo #KidsSongs #NurseryRhymes #Phonics",
+ "tags": [
+  "mini polo",
+  "kids songs",
+  "nursery rhymes",
+  "phonics song",
+  "abc song",
+  "learning for toddlers",
+  "preschool learning",
+  "songs for children",
+  "clay animation",
+  "counting song",
+  "star",
+  "moon"
+ ],
+ "hold": false,
+ "sing_quality": {
+  "lines": 24,
+  "heard_lines": 20,
+  "guess_lines": 0,
+  "hidden_lines": 4,
+  "word_recall": 0.7,
+  "score": 0.83
+ }
+}

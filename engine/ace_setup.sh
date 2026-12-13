@@ -4,6 +4,7 @@ set -e
 sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL 2>/dev/null || true
 # extra memory for the song model on a 16 GB machine
 sudo swapoff -a || true; sudo fallocate -l 12G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile >/dev/null && sudo swapon /mnt/swapfile; free -g
+command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null; }   # the song model exports mp3 through ffmpeg (not on the newest runner image)
 curl -LsSf https://astral.sh/uv/install.sh | sh
 git clone -q --depth 1 https://github.com/ACE-Step/ACE-Step-1.5.git /tmp/ace
 cd /tmp/ace && ~/.local/bin/uv sync -q 2>&1 | tail -3

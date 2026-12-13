@@ -1,0 +1,12 @@
+[
+ {
+  "run": "49108249106",
+  "date": "2026-12-13 14:40",
+  "failed": [
+   "render (4) / Render clay frames"
+  ],
+  "kind": "transient",
+  "summary": "The Blender rendering worker timed out or was terminated before completing any frames.",
+  "action": "already a retry - opened an issue"
+ }
+]

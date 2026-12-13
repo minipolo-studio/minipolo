@@ -30,6 +30,8 @@ jobs:
           END=$(( $(date +%s) + 325*60 ))
           while [ "$(date +%s)" -lt "$END" ]; do
             git pull -q 2>/dev/null || true
+            # go-live switch: state/LIVE is created once a full test video has passed (delete it to stop)
+            if [ ! -f state/LIVE ]; then echo "$(date -u +%H:%M) not live yet (no state/LIVE) - waiting"; sleep 600; continue; fi
             for K in song lesson; do
               if in_slot ${K}_slot_utc && [ "$(mins_since make-video.yml $K)" -ge 600 ]; then
                 echo "$(date -u +%H:%M) $K slot open -> making today's $K video"

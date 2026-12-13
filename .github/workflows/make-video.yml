@@ -61,6 +61,8 @@ jobs:
       - name: Tools
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          # extra memory for the song model on a 16 GB machine
+          sudo swapoff -a || true; sudo fallocate -l 12G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile >/dev/null && sudo swapon /mnt/swapfile; free -g
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng >/dev/null
           python3.12 -m pip install -q numpy scipy soundfile faster-whisper librosa
       - name: Sing the song (ACE-Step 1.5, CPU)
@@ -70,7 +72,8 @@ jobs:
           git clone -q --depth 1 https://github.com/ACE-Step/ACE-Step-1.5.git /tmp/ace
           cd /tmp/ace && ~/.local/bin/uv sync -q 2>&1 | tail -3
           sing() { ACE_SEED=$1 ACE_ROOT=/tmp/ace ~/.local/bin/uv run python $GITHUB_WORKSPACE/core/scripts/sing_ace.py \
-                     $GITHUB_WORKSPACE/work/plan.json $GITHUB_WORKSPACE/work 120 2>&1 | grep -vE "it/s\]|%\|" | tail -8; }
+                     $GITHUB_WORKSPACE/work/plan.json $GITHUB_WORKSPACE/work "$SECS" 2>&1 | grep --line-buffered -vE "it/s\]|%\|"; }
+          SECS=$(python3 -c "import json;print(json.load(open('$GITHUB_WORKSPACE/config.json'))['daily']['song_seconds'])")
           sing 7
           cd $GITHUB_WORKSPACE
           ffmpeg -v error -y -i work/plan-ace.mp3 -ar 48000 -ac 2 work/audio.wav

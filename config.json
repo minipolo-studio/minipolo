@@ -9,7 +9,7 @@
   "lesson_slot_utc": [11, 15],
   "song_rotation": ["alphabet", "rhymes", "alphabet", "numbers"],
   "lesson_rotation": ["alphabet", "numbers"],
-  "song_seconds": 120,
+  "song_seconds": 100,
   "yt_shorts_per_video": 4,
   "ig_reels_per_video": 2,
   "compilation_weekday_utc": 6

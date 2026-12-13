@@ -44,7 +44,7 @@ LOOKUP = times("star", "stars", "sky", "high", "moon", "up", "wonder", "diamond"
 CHORUS = [(l["start"] - 0.2, l["end"] + 0.3) for l in T["lines"] if l.get("chorus")]
 BIG = str(P.get("big") or "")
 big_word = BIG.lower()
-T_BIG = (times(big_word, *(NUMW[int(BIG) - 1:int(BIG)] if BIG.isdigit() and 0 < int(BIG) <= 10 else []))[:1] or [2.5])[0]
+T_BIG = min(4.0, (times(big_word, *(NUMW[int(BIG) - 1:int(BIG)] if BIG.isdigit() and 0 < int(BIG) <= 10 else []))[:1] or [2.5])[0])
 
 
 def chorus_w(t):
@@ -69,7 +69,8 @@ if not BIG:
 apple_root.location.z = -50
 
 # ---------------------------------------------------------------- the cast
-SLOTS = [(2.35, 0.35), (-2.55, -0.15), (1.9, -0.9), (-2.0, 1.1), (3.0, 1.0)]
+SLOTS = ([(2.2, 0.45), (-2.4, 0.1), (1.6, -0.95), (-2.0, -0.9), (2.7, -0.35)] if BIG else
+         [(0.8, 0.2), (2.1, -0.25), (-2.4, 0.1), (1.3, -1.0), (-2.0, -0.9)])
 cast = []   # (root, appear_time, is_animal, base_scale)
 rs = random.Random(5)
 count_times = [w["start"] for w in WORDS if w["w"] in NUMW]
@@ -84,8 +85,8 @@ for k, item in enumerate(P.get("props", [])[:5]):
         if n == 1:
             x, y = SLOTS[k % len(SLOTS)]; sc = 1.0; at = first_t
         else:  # counting: a row in front, one more on each counting word
-            gap = min(0.55, 4.2 / n)
-            x, y = -0.2 + (j - (n - 1) / 2) * gap, -1.05; sc = min(0.5, gap * 0.9)
+            row, col = divmod(j, 5)            # two neat rows of up to 5, right of Polo
+            x, y = 0.25 + col * 0.55, -0.75 - row * 0.5; sc = 0.45
             later = [c for c in count_times if c >= first_t - 1]
             at = later[j] if j < len(later) else first_t + 0.6 * j
         root_ = empty(f"slot_{name}_{j}", (x, y, 0))
@@ -122,7 +123,7 @@ if NIGHT:
 
 if VERT:
     scene.render.resolution_x, scene.render.resolution_y = 720, 1280
-    cam.data.lens = 30
+    cam.data.lens = 32
 
 
 def pose(frame):
@@ -187,7 +188,7 @@ def pose(frame):
             hopz = 0.45 * math.exp(-b_ * 2.5) * abs(math.sin(b_ * math.pi / 0.4))
             letter_root.location.z = hopz
             ls = (1 + 0.07 * land, 1 + 0.07 * land, 1 - 0.1 * land) if b_ > 1.2 else (1.1, 1.1, 0.85) if hopz < 0.05 else (1, 1, 1)
-        letter_root.location.x, letter_root.location.y = 1.0, 0.15
+        letter_root.location.x, letter_root.location.y = 1.05, 0.6 if any(i.get("count", 1) > 1 for i in P.get("props", [])) else 0.15
         letter_root.scale = ls
         letter_root.rotation_euler = (0, 0.05 * sway if f > 2 else 0, 0)
     # the cast: pop in when named, then live on the beat
@@ -211,8 +212,8 @@ def pose(frame):
         holder["s0"] = s0
         holder.scale = (s0 * (0.85 + 0.3 * tw),) * 3
     if VERT:   # portrait: tighter on Polo and the big letter
-        cam.location = (-0.15 + 0.15 * math.sin(t * 0.2), -5.3 + 0.5 * cw, 1.45)
-        target.location = (-0.1, 0.3, 0.95)
+        cam.location = (-0.5 + 0.12 * math.sin(t * 0.2), -4.3 + 0.35 * cw, 1.15)
+        target.location = (-0.4, 0.3, 0.85)
     else:
         cam.location = (-0.2 + 0.35 * math.sin(t * 0.15) + (0.3 if NIGHT else 0), -6.3 + 0.9 * cw + 0.25 * math.sin(t * 0.1),
                         1.5 - 0.1 * cw + (0.3 if NIGHT else 0))

@@ -37,7 +37,19 @@ jobs:
       - name: What to make next
         if: steps.gate.outputs.go == 'true'
         env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}", OPENROUTER_API_KEY: "${{ secrets.OPENROUTER_API_KEY }}" }
-        run: python engine/plan_next.py "${{ inputs.kind }}" work/plan.json
+        run: |
+          python engine/plan_next.py "${{ inputs.kind }}" work/plan.json
+          # the reviewer: safety, age-fit, accuracy, copyright, honest titles - one rewrite if needed, else HOLD
+          python engine/review.py work/plan.json
+          V=$(python -c "import json;print(json.load(open('work/review.json'))['verdict'])")
+          if [ "$V" = "hold" ]; then
+            export REVIEW_FEEDBACK="$(python -c "import json;r=json.load(open('work/review.json'));print('; '.join(r['problems']+r['issues'])[:1500])")"
+            echo "reviewer held it - rewriting once with the feedback"
+            python engine/plan_next.py "${{ inputs.kind }}" work/plan.json && python engine/review.py work/plan.json
+            V=$(python -c "import json;print(json.load(open('work/review.json'))['verdict'])")
+          fi
+          python -c "import json;p=json.load(open('work/plan.json'));p['hold']='$V'=='hold';json.dump(p,open('work/plan.json','w'),ensure_ascii=False,indent=1)"
+          echo "review verdict: $V"
       - uses: actions/upload-artifact@v4
         if: steps.gate.outputs.go == 'true'
         with: { name: work-plan, path: work, retention-days: 3 }
@@ -210,7 +222,7 @@ jobs:
           [ "$(ls frames/main/f_*.png 2>/dev/null | wc -l)" -gt 100 ] || { echo "main video frames missing"; exit 1; }
           python3 engine/subs.py work/timing.json work/main.ass
           ffmpeg -v error -y -framerate 12 -pattern_type glob -i 'frames/main/f_*.png' -i work/audio.wav \
-            -vf "fps=24,subtitles=work/main.ass:fontsdir=$FD,format=yuv420p" -c:v libx264 -preset veryfast -crf 19 -c:a aac -b:a 192k -shortest work/main.mp4
+            -vf "fps=24,subtitles=work/main.ass:fontsdir=$FD,format=yuv420p" -c:v libx264 -preset veryfast -crf 19 -af loudnorm=I=-14:TP=-1.5:LRA=11 -c:a aac -b:a 192k -shortest work/main.mp4
           F=$(ls frames/main/f_*.png | sort | awk 'NR==int(0.62*n)+1{print}' n=$(ls frames/main/f_*.png | wc -l)); [ -z "$F" ] && F=$(ls frames/main/f_*.png | tail -1)
           python3 engine/thumb.py "$F" work/plan.json core work/thumb.jpg
           L=$(python3 -c "import json;print(json.load(open('work/shorts.json'))['len'])")
@@ -229,6 +241,21 @@ jobs:
               -c:v libx264 -preset veryfast -crf 21 -c:a aac -b:a 160k work/short_$k.mp4 && k=$((k+1))
           done
           ls -la work/*.mp4 work/thumb.jpg
+      - name: Final check (length, picture, loudness) - anything wrong is held as private
+        id: qa
+        run: |
+          python3 engine/qa.py work || true
+          HOLD=$(python3 -c "import json;p=json.load(open('work/plan.json'));q=json.load(open('work/qa.json'));print('true' if p.get('hold') or not q['ok'] else 'false')")
+          echo "hold=$HOLD" >> "$GITHUB_OUTPUT"
+          if [ "$HOLD" = "true" ] && [ "${{ inputs.dry_run }}" != "true" ]; then
+            echo "YT_PRIVACY=private" >> "$GITHUB_ENV"
+            gh issue create -R "${{ github.repository }}" --title "Held for your review: $(python3 -c "import json;print(json.load(open('work/plan.json'))['yt_title'][:70])")" \
+              --body "Uploaded as PRIVATE (not public), not posted to Instagram. Check it in YouTube Studio and publish it if it's fine.
+
+          Reviewer: $(cat work/review.json 2>/dev/null)
+
+          Final check: $(cat work/qa.json)" || true
+          fi
       - name: Dry run - keep the result on the previews branch instead of uploading
         if: inputs.dry_run == 'true'
         run: |
@@ -237,7 +264,7 @@ jobs:
           mkdir -p pv/videos/$ID
           ffmpeg -v error -y -i work/main.mp4 -vf scale=960:-2 -c:v libx264 -preset veryfast -crf 24 -c:a aac -b:a 128k pv/videos/$ID/main-small.mp4
           for f in work/short_*.mp4; do ffmpeg -v error -y -i "$f" -vf scale=540:-2 -c:v libx264 -preset veryfast -crf 25 -c:a aac -b:a 128k "pv/videos/$ID/$(basename "$f")"; done
-          cp work/thumb.jpg work/plan.json pv/videos/$ID/
+          cp work/thumb.jpg work/plan.json work/review.json work/qa.json pv/videos/$ID/ 2>/dev/null || true
           cd pv && git config user.name "mini-polo-bot" && git config user.email "mini-polo-bot@users.noreply.github.com"
           git add -A && git commit -q -m "dry run $ID" && git push -q origin HEAD:previews
       - name: Upload to YouTube (made for kids)
@@ -250,7 +277,7 @@ jobs:
           gh release view library >/dev/null 2>&1 || gh release create library --title "Mini Polo song library" --latest=false --notes "Finished song videos, reused for compilations."
           cp work/main.mp4 "work/$ID.mp4" && gh release upload library "work/$ID.mp4" --clobber
       - name: Instagram Reels
-        if: inputs.dry_run != 'true'
+        if: inputs.dry_run != 'true' && steps.qa.outputs.hold != 'true'
         continue-on-error: true
         run: python3 engine/upload_ig.py work
       - name: Record progress
@@ -279,11 +306,5 @@ jobs:
     runs-on: ubuntu-latest
     env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
     steps:
-      - run: |
-          if [ "${{ inputs.retry }}" != "1" ]; then
-            echo "something failed - trying once more"; sleep 60
-            gh workflow run make-video.yml -R "${{ github.repository }}" --ref main -f kind="${{ inputs.kind }}" -f privacy="${{ inputs.privacy }}" -f retry=1 -f dry_run=false
-          else
-            gh issue create -R "${{ github.repository }}" --title "Mini Polo: ${{ inputs.kind }} video failed twice" \
-              --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} - the next scheduled run will try again. Ask Claude to look if it keeps happening."
-          fi
+      - name: Call the doctor
+        run: gh workflow run doctor.yml -R "${{ github.repository }}" --ref main -f run_id="${{ github.run_id }}"

@@ -33,7 +33,12 @@ SYSTEM = ("You write for Mini Polo, a gentle, joyful YouTube channel for childre
           "nothing a child could copy dangerously. Return JSON only.")
 
 
+FEEDBACK = os.environ.get("REVIEW_FEEDBACK", "")
+
+
 def ask(prompt, fallback):
+    if FEEDBACK:
+        prompt += f"\nA reviewer rejected the previous version for these reasons - make sure the new one fixes all of them: {FEEDBACK}"
     try:
         j = llm_json(prompt, SYSTEM)
         if j and (j.get("lyrics") or j.get("lines")):
@@ -50,7 +55,7 @@ def song_template(big, things, sound=None):
             f"{a.title()}! {b.title()}! Hooray, hooray!\nClap your hands and jump with me,\n" +
             (f"{big} says {sound}, one, two, three!\n" if sound else f"Count them all, one, two, three!\n") +
             f"\n[Chorus]\nClap, clap, clap with Polo!\nJump, jump, jump with Polo!\nSing it loud and sing it proud,\nMini Polo, say it loud!\n"
-            f"\n[Verse 2]\nI see a {a}, I see a {b},\nPolo loves them, so do we!\nSpin around and touch the ground,\n{big}, {big}, {big}, what a sound!\n"
+            f"\n[Verse 2]\nI see " + ", ".join(f"a {x}" for x in t) + ",\nPolo loves them, so do we!\nSpin around and touch the ground,\n{big}, {big}, {big}, what a sound!\n"
             f"\n[Chorus]\nClap, clap, clap with Polo!\nJump, jump, jump with Polo!\nSing it loud and sing it proud,\nMini Polo, say it loud!\n\n[Outro]\nHooray for {big}!")
 
 

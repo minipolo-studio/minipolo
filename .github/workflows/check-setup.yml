@@ -30,12 +30,28 @@ jobs:
               print(f"✗ YouTube login: {str(e)[:200]}"); ok = False
           t, a = os.environ.get("IG_ACCESS_TOKEN"), os.environ.get("IG_USER_ID")
           if t and a:
-              g = "https://graph.facebook.com/v21.0" if t.startswith("EAA") else "https://graph.instagram.com/v21.0"
-              try:
-                  r = json.loads(urllib.request.urlopen(f"{g}/{a}?fields=username&access_token={t}", timeout=30).read())
-                  print(f"✓ Instagram: @{r.get('username')}")
+              import urllib.error
+              hosts = ["https://graph.facebook.com/v21.0", "https://graph.instagram.com/v21.0"]
+              if not t.startswith("EAA"): hosts.reverse()
+              print(f"  token starts with '{t[:3]}...' ({len(t)} chars), IG_USER_ID has {len(a.strip())} digits, starts {a.strip()[:4]}")
+              if a != a.strip(): print("  ! IG_USER_ID has spaces/new lines around it - re-save the secret without them")
+              done = False
+              for g in hosts:
+                  try:
+                      r = json.loads(urllib.request.urlopen(f"{g}/{a.strip()}?fields=username&access_token={t.strip()}", timeout=30).read())
+                      print(f"✓ Instagram: @{r.get('username')} (via {g.split('//')[1].split('/')[0]})"); done = True; break
+                  except urllib.error.HTTPError as e:
+                      msg = json.loads(e.read() or b'{}').get("error", {})
+                      print(f"  {g.split('//')[1].split('/')[0]}: {msg.get('message', e)} (code {msg.get('code')}, {msg.get('type')})")
+              try:  # what the token itself can see
+                  me = json.loads(urllib.request.urlopen(f"https://graph.facebook.com/v21.0/me/accounts?fields=name,instagram_business_account{{id,username}}&access_token={t.strip()}", timeout=30).read())
+                  for pg in me.get("data", []):
+                      iga = pg.get("instagram_business_account") or {}
+                      print(f"  token sees Page '{pg.get('name')}' -> Instagram @{iga.get('username', '(none linked)')} id {iga.get('id', '-')}")
               except Exception as e:
-                  print(f"✗ Instagram: {str(e)[:200]}"); ok = False
+                  pass
+              if not done:
+                  print("✗ Instagram not working - see the lines above"); ok = False
           else:
               print("- Instagram not connected yet (optional): IG_ACCESS_TOKEN / IG_USER_ID")
           print("\nALL GOOD" if ok else "\nSomething above needs fixing")

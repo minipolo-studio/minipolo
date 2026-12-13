@@ -1,5 +1,6 @@
 """
-Post Mini Polo Shorts as Instagram Reels (for parents; Instagram is 13+), spaced out so Meta never sees a burst.
+Post a Mini Polo set on Instagram (for parents; Instagram is 13+): 4 Reels spaced out so Meta never sees a burst,
+then 1 feed post (a carousel of cards) and 1 Story.
   python engine/upload_ig.py work/    needs IG_ACCESS_TOKEN, IG_USER_ID, GH_TOKEN, GITHUB_REPOSITORY
 Files are hosted on a temporary GitHub release so Meta can fetch them, then the release is deleted.
 """
@@ -28,15 +29,51 @@ def api(method, path, **params):
             raise RuntimeError(f"Instagram API {e.code}: {d}")
 
 
+def final_url(url):
+    """github release links redirect to a signed CDN link; in case Meta's fetcher does not follow redirects, use the target"""
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+    try:
+        urllib.request.build_opener(NoRedirect).open(urllib.request.Request(url, method="HEAD"), timeout=30)
+    except urllib.error.HTTPError as e:
+        if e.code in (301, 302, 303, 307, 308) and e.headers.get("Location"):
+            return e.headers["Location"]
+    return url
+
+
+def wait_ready(cid, minutes=10):
+    for _ in range(minutes * 6):
+        st = api("GET", cid, fields="status_code").get("status_code")
+        if st == "FINISHED":
+            return
+        if st in ("ERROR", "EXPIRED"):
+            raise RuntimeError(f"Instagram could not process {cid}")
+        time.sleep(10)
+    raise RuntimeError(f"Instagram {cid} never finished")
+
+
+def publish(cid):
+    wait_ready(cid)
+    for a in range(3):
+        try:
+            return api("POST", f"{ACCT}/media_publish", creation_id=cid)["id"]
+        except RuntimeError:
+            if a == 2:
+                raise
+            time.sleep(20)
+
+
 def gh(*a, check=True):
     return subprocess.run(["gh", *a, "-R", REPO], capture_output=True, text=True, check=check)
 
 
 reels = sorted(W.glob("short_*.mp4"))[: CFG["daily"]["ig_reels_per_video"]]
+cards = sorted(W.glob("post_*.jpg"))[:5]; story = W / "story.jpg"
 tag = f"ig-{plan['id']}"
 if gh("release", "view", tag, check=False).returncode != 0:
     gh("release", "create", tag, "--title", f"temp host {plan['id']}", "--latest=false", "--notes", "Temporary, deleted after posting.")
-gh("release", "upload", tag, *[str(r) for r in reels], "--clobber")
+gh("release", "upload", tag, *[str(r) for r in reels + cards + ([story] if story.exists() else [])], "--clobber")
 urls = {a["name"]: a["url"] for a in json.loads(gh("release", "view", tag, "--json", "assets").stdout)["assets"]}
 posted = []
 try:
@@ -56,6 +93,32 @@ try:
         print("reel posted:", posted[-1])
         if k + 1 < len(reels):
             time.sleep(600)
+    # the feed post: a swipeable carousel (5 cards)
+    if len(cards) >= 2 and "ig_post" not in up:
+        try:
+            kids = []
+            for c in cards:
+                try:
+                    k = api("POST", f"{ACCT}/media", image_url=urls[c.name], is_carousel_item="true")["id"]
+                except RuntimeError:
+                    k = api("POST", f"{ACCT}/media", image_url=final_url(urls[c.name]), is_carousel_item="true")["id"]
+                wait_ready(k, 5); kids.append(k)
+            cap = (f"{plan['title']} - sing along with Polo! Swipe for the words, and watch the whole video on YouTube: Mini Polo.\n"
+                   f"For little ones aged 1-6 💛\n.\n.\n#minipolo #kidssongs #nurseryrhymes #toddleractivities #preschool #learningisfun #phonics #claymation")
+            cid = api("POST", f"{ACCT}/media", media_type="CAROUSEL", children=",".join(kids), caption=cap)["id"]
+            up["ig_post"] = publish(cid); print("post published:", up["ig_post"])
+        except Exception as e:  # noqa: BLE001  the post failing must not lose the reels
+            print("! post failed:", str(e)[:300])
+    # the Story
+    if story.exists() and "ig_story" not in up:
+        try:
+            try:
+                cid = api("POST", f"{ACCT}/media", media_type="STORIES", image_url=urls[story.name])["id"]
+            except RuntimeError:
+                cid = api("POST", f"{ACCT}/media", media_type="STORIES", image_url=final_url(urls[story.name]))["id"]
+            up["ig_story"] = publish(cid); print("story published:", up["ig_story"])
+        except Exception as e:  # noqa: BLE001
+            print("! story failed:", str(e)[:300])
 finally:
     gh("release", "delete", tag, "--yes", "--cleanup-tag", check=False)
 up["instagram"] = posted

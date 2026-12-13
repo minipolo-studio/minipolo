@@ -23,6 +23,7 @@ SOUNDS = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "ah buh kuh duh eh fff guh huh i
 
 rot = CFG["daily"][f"{kind}_rotation"]
 series = rot[get(f"{kind}_turn") % len(rot)]
+SKIP = int(os.environ.get("PLAN_SKIP", "0") or 0)   # the reviewer rejected the item(s) before: use the next one in the curriculum
 FORCE = os.environ.get("PLAN_FORCE", "")          # tests: "rhymes:old_macdonald", "alphabet:B", "numbers:5"
 if FORCE:
     series = FORCE.split(":")[0]
@@ -76,10 +77,10 @@ def tidy(t):
     return re.sub(r"\s+", " ", t).strip()
 
 
-plan = {"kind": kind, "series": series, "scene": "day", "props": [], "big": "", "bpm": 116, "mood": "party"}
+plan = {"kind": kind, "series": series, "scene": "day", "props": [], "big": "", "bpm": 116, "mood": "party", "skipped": SKIP}
 
 if kind == "song" and series == "rhymes":
-    key = FORCE.split(":")[1] if FORCE else CFG["rhyme_order"][get("rhymes") % len(CFG["rhyme_order"])]
+    key = FORCE.split(":")[1] if FORCE else CFG["rhyme_order"][(get("rhymes") + SKIP) % len(CFG["rhyme_order"])]
     r = RHY[key]
     plan.update(item=key, title=r["title"], lyrics=extend(r["lyrics"]), lyrics_core=r["lyrics"], scene=r.get("scene", "day"), big=r.get("big", ""), bpm=r.get("bpm", 104),
                 mood=r.get("mood", "bouncy"), props=[{"prop": p, "count": 1} for p in r["props"]], original=False)
@@ -87,7 +88,7 @@ if kind == "song" and series == "rhymes":
     plan["learn"] = "Sing along with a classic nursery rhyme - rhythm, rhyme and new words."
 
 elif series == "alphabet":
-    L = FORCE.split(":")[1] if FORCE else LETTERS[get(f"alphabet_{kind}") % 26]
+    L = FORCE.split(":")[1] if FORCE else LETTERS[(get(f"alphabet_{kind}") + SKIP) % 26]
     props = CFG["letters"][L]
     plan.update(item=L, big=L, props=[{"prop": p, "count": 1} for p in props], original=True)
     names = ", ".join(p.title() for p in props)
@@ -116,7 +117,7 @@ elif series == "alphabet":
         plan["learn"] = f"Recognise big {L} and small {L.lower()}, say its sound, and learn {L} words."
 
 elif series == "numbers":
-    n = int(FORCE.split(":")[1]) if FORCE else get(f"numbers_{kind}") % 10 + 1
+    n = int(FORCE.split(":")[1]) if FORCE else (get(f"numbers_{kind}") + SKIP) % 10 + 1
     prop = CFG["numbers"][str(n)]
     plural = {"fish": "fish", "sheep": "sheep", "mouse": "mice"}.get(prop, prop + ("es" if prop.endswith(("sh", "ch")) else "s"))
     plan.update(item=str(n), big=str(n), props=[{"prop": prop, "count": n}], original=True)

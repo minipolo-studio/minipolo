@@ -9,7 +9,7 @@ f = ROOT / "state" / "progress.json"; st = json.loads(f.read_text()) if f.exists
 k = plan["kind"]; s = plan["series"]
 st[f"{k}_turn"] = int(st.get(f"{k}_turn", 0)) + 1
 ptr = "rhymes" if s == "rhymes" else f"{s}_{k}"
-st[ptr] = int(st.get(ptr, 0)) + 1
+st[ptr] = int(st.get(ptr, 0)) + 1 + int(plan.get("skipped", 0))   # rejected items are passed over for good
 f.write_text(json.dumps(st, indent=1))
 log = ROOT / "state" / "published.json"; L = json.loads(log.read_text()) if log.exists() else []
 L.append({"id": plan["id"], "date": dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M"), "kind": k, "series": s, "title": plan["yt_title"],

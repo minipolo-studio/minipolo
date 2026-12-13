@@ -22,7 +22,7 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     if: vars.PAUSED != 'true'
-    outputs: { go: "${{ steps.gate.outputs.go }}", cands: "${{ steps.gate.outputs.cands }}" }
+    outputs: { go: "${{ steps.planning.outputs.all == 'true' && 'false' || steps.gate.outputs.go }}", cands: "${{ steps.gate.outputs.cands }}" }
     steps:
       - name: Connected? (never render hours of video that can't be uploaded)
         id: gate
@@ -37,22 +37,34 @@ jobs:
       - uses: actions/setup-python@v5
         if: steps.gate.outputs.go == 'true'
         with: { python-version: "3.12" }
-      - name: What to make next
+      - name: What to make next (a rejected topic is dropped and the next one is made)
+        id: planning
         if: steps.gate.outputs.go == 'true'
-        env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}", OPENROUTER_API_KEY: "${{ secrets.OPENROUTER_API_KEY }}", PLAN_FORCE: "${{ inputs.force }}" }
+        env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}", OPENROUTER_API_KEY: "${{ secrets.OPENROUTER_API_KEY }}", PLAN_FORCE: "${{ inputs.force }}", GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
         run: |
-          python engine/plan_next.py "${{ inputs.kind }}" work/plan.json
-          # the reviewer: safety, age-fit, accuracy, copyright, honest titles - one rewrite if needed, else HOLD
-          python engine/review.py work/plan.json
-          V=$(python -c "import json;print(json.load(open('work/review.json'))['verdict'])")
-          if [ "$V" = "hold" ]; then
-            export REVIEW_FEEDBACK="$(python -c "import json;r=json.load(open('work/review.json'));print('; '.join(r['problems']+r['issues'])[:1500])")"
-            echo "reviewer held it - rewriting once with the feedback"
-            python engine/plan_next.py "${{ inputs.kind }}" work/plan.json && python engine/review.py work/plan.json
+          mkdir -p work
+          for SKIP in 0 1 2 3; do
+            export PLAN_SKIP=$SKIP; unset REVIEW_FEEDBACK
+            python engine/plan_next.py "${{ inputs.kind }}" work/plan.json
+            # the reviewer: safety, age-fit, accuracy, copyright, honest titles - one rewrite if needed
+            python engine/review.py work/plan.json
             V=$(python -c "import json;print(json.load(open('work/review.json'))['verdict'])")
-          fi
+            if [ "$V" = "hold" ]; then
+              export REVIEW_FEEDBACK="$(python -c "import json;r=json.load(open('work/review.json'));print('; '.join(r['problems']+r['issues'])[:1500])")"
+              echo "reviewer held it - rewriting once with the feedback"
+              python engine/plan_next.py "${{ inputs.kind }}" work/plan.json && python engine/review.py work/plan.json
+              V=$(python -c "import json;print(json.load(open('work/review.json'))['verdict'])")
+            fi
+            [ "$V" != "hold" ] && break
+            echo "REJECTED - dropping this topic (never published) and making the next one"
+            python engine/reject.py work/plan.json work/review.json
+          done
           python -c "import json;p=json.load(open('work/plan.json'));p['hold']='$V'=='hold';json.dump(p,open('work/plan.json','w'),ensure_ascii=False,indent=1)"
-          echo "review verdict: $V"
+          echo "review verdict: $V (topics dropped on the way: $SKIP)"
+          if [ "$V" = "hold" ]; then
+            echo "all=true" >> "$GITHUB_OUTPUT"
+            gh issue create -R "${{ github.repository }}" --title "Mini Polo: every topic tried today was rejected by the reviewer" --body "Nothing was made or published. See state/rejections.json. $(cat work/review.json)" || true
+          fi
       - uses: actions/upload-artifact@v4
         if: steps.gate.outputs.go == 'true'
         with: { name: work-plan, path: work, retention-days: 3 }
@@ -219,6 +231,7 @@ jobs:
             -vf "fps=24,subtitles=work/main.ass:fontsdir=$FD,format=yuv420p" -c:v libx264 -preset veryfast -crf 19 -af loudnorm=I=-14:TP=-1.5:LRA=11 -c:a aac -b:a 192k -shortest work/main.mp4
           F=$(ls frames/main/f_*.png | sort | awk 'NR==int(0.62*n)+1{print}' n=$(ls frames/main/f_*.png | wc -l)); [ -z "$F" ] && F=$(ls frames/main/f_*.png | tail -1)
           python3 engine/thumb.py "$F" work/plan.json core work/thumb.jpg
+          python3 engine/ig_cards.py work core || echo "instagram cards skipped"
           L=$(python3 -c "import json;print(json.load(open('work/shorts.json'))['len'])")
           k=0
           for i in 0 1; do
@@ -258,7 +271,7 @@ jobs:
           mkdir -p pv/videos/$ID
           ffmpeg -v error -y -i work/main.mp4 -vf scale=960:-2 -c:v libx264 -preset veryfast -crf 24 -c:a aac -b:a 128k pv/videos/$ID/main-small.mp4
           for f in work/short_*.mp4; do ffmpeg -v error -y -i "$f" -vf scale=540:-2 -c:v libx264 -preset veryfast -crf 25 -c:a aac -b:a 128k "pv/videos/$ID/$(basename "$f")"; done
-          cp work/thumb.jpg work/plan.json work/review.json work/qa.json pv/videos/$ID/ 2>/dev/null || true
+          cp work/thumb.jpg work/plan.json work/review.json work/qa.json work/post_*.jpg work/story.jpg pv/videos/$ID/ 2>/dev/null || true
           cd pv && git config user.name "mini-polo-bot" && git config user.email "mini-polo-bot@users.noreply.github.com"
           git add -A && git commit -q -m "dry run $ID" && git push -q origin HEAD:previews
       - name: Upload to YouTube (made for kids)
@@ -292,6 +305,8 @@ jobs:
           for k, v in u.items():
               if k.startswith("short"): print(f"- Short: https://youtu.be/{v}")
           if u.get("instagram"): print(f"- Instagram reels: {len(u['instagram'])}")
+          if u.get("ig_post"): print("- Instagram post (carousel): yes")
+          if u.get("ig_story"): print("- Instagram story: yes")
           PY
 
   heal:

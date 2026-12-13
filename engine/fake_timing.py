@@ -17,6 +17,6 @@ for raw in plan["lyrics"].splitlines():
     lines.append({"text": raw, "start": round(t, 2), "end": round(t + d, 2), "chorus": "chorus" in sec})
     t += d + 0.6
 dur = t + 3
-json.dump({"bpm": bpm, "beats": [round(i * beat, 3) for i in range(int(dur / beat))], "words": words, "lines": lines, "duration": round(dur, 2),
+json.dump({"bpm": bpm, "beats": [round(i * beat, 3) for i in range(int(dur / beat))], "words": words, "lw": words, "lines": lines, "duration": round(dur, 2),
            "heard_ratio": 1.0}, open(sys.argv[2], "w"), indent=1)
 print(f"fake timing: {len(lines)} lines, {dur:.0f}s")

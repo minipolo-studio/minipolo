@@ -97,6 +97,21 @@ def align_lyrics(lyrics_text, heard, duration, min_cover=0.4):
     for k, ln in enumerate(lines):
         idx = [i for i, o in enumerate(owner) if o == k]
         got = [(p, pairs[i]) for p, i in enumerate(idx) if pairs[i] is not None]
+        # the words of one sung line sit close together in time: keep the biggest such group, drop strays
+        # (a repeated line like "Twinkle, twinkle, little star" can otherwise grab words from a different repetition)
+        limit = 0.9 * len(idx) + 2.2
+        best = []
+        for a_ in range(len(got)):
+            grp = [got[a_]]
+            for b_ in range(a_ + 1, len(got)):
+                if HT[got[b_][1]][1] - HT[got[a_][1]][0] <= limit and HT[got[b_][1]][0] - HT[grp[-1][1]][1] <= 3.0:
+                    grp.append(got[b_])
+            if len(grp) > len(best):
+                best = grp
+        for p_, j_ in got:
+            if (p_, j_) not in best:
+                pairs[idx[p_]] = None
+        got = best
         need = max(1, int(len(idx) * min_cover + 0.999))
         rec = {"text": ln["text"], "chorus": ln["chorus"], "section": ln["section"], "n": len(idx), "got": len(got), "conf": "hidden", "start": None, "end": None}
         if len(got) >= need:
@@ -106,6 +121,10 @@ def align_lyrics(lyrics_text, heard, duration, min_cover=0.4):
             rec["start"] = max(0.0, HT[j0][0] - p0 * per)
             rec["end"] = HT[j1][1] + (len(idx) - 1 - p1) * per
             rec["conf"] = "heard"
+            if len(idx) >= 4 and rec["end"] - rec["start"] < 1.3:   # four or more words squeezed into a blink = a mis-match, not singing
+                rec["conf"], rec["start"], rec["end"] = "hidden", None, None
+                for p_, j_ in got:
+                    pairs[idx[p_]] = None
         placed.append(rec)
 
     # keep them in order and never overlapping

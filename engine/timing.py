@@ -27,6 +27,7 @@ segs, _ = m.transcribe(voice16.astype(np.float32), language="en", word_timestamp
                        condition_on_previous_text=False, initial_prompt=" ".join(plan.get("hint_words", []))[:200] or None)
 words = [{"w": norm(w.word), "start": round(w.start, 2), "end": round(w.end, 2)} for s in segs for w in (s.words or []) if norm(w.word)]
 print(f"{len(beats)} beats at ~{tempo:.0f} bpm, {len(words)} words heard")
+print("heard:", " ".join(f"{w['w']}@{w['start']:.0f}" for w in words)[:2500])
 
 
 if a.line_times:   # lessons: the exact line times come from the voice builder

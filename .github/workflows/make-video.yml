@@ -71,6 +71,21 @@ jobs:
           curl -LsSf https://astral.sh/uv/install.sh | sh
           git clone -q --depth 1 https://github.com/ACE-Step/ACE-Step-1.5.git /tmp/ace
           cd /tmp/ace && ~/.local/bin/uv sync -q 2>&1 | tail -3
+          # ACE-Step stops any song that takes longer than 600 s; on a CPU a 100 s song needs ~12 min - allow an hour
+          python3 - <<'PY'
+          import pathlib, re
+          for f in pathlib.Path("/tmp/ace/acestep").rglob("*.py"):
+              t = f.read_text(encoding="utf-8", errors="ignore")
+              if "timeout" not in t.lower():
+                  continue
+              n = re.sub(r"(timeout\w*\s*[:=]\s*(?:float\s*=\s*|int\s*=\s*)?)(600(?:\.0)?)\b", r"\g<1>3600", t, flags=re.I)
+              n = re.sub(r"(getenv\([^)]*TIMEOUT[^)]*,\s*[\"']?)600([\"']?\))", r"\g<1>3600\2", n, flags=re.I)
+              for m in re.finditer(r".*\b600\b.*", t):
+                  if "timeout" in m.group(0).lower(): print("  600 near timeout:", f.name, m.group(0).strip()[:120])
+              if n != t:
+                  f.write_text(n, encoding="utf-8"); print("raised generation timeout in", f)
+          PY
+          export ACESTEP_GENERATION_TIMEOUT=3600 ACESTEP_SERVICE_TIMEOUT=3600
           sing() { ACE_SEED=$1 ACE_ROOT=/tmp/ace ~/.local/bin/uv run python $GITHUB_WORKSPACE/core/scripts/sing_ace.py \
                      $GITHUB_WORKSPACE/work/plan.json $GITHUB_WORKSPACE/work "$SECS" 2>&1 | grep --line-buffered -vE "it/s\]|%\|"; }
           SECS=$(python3 -c "import json;print(json.load(open('$GITHUB_WORKSPACE/config.json'))['daily']['song_seconds'])")

@@ -1,0 +1,82 @@
+# Re-renders ONLY the chunks/parts the reviewer flagged (from a finished make-video run's own audio/timing),
+# then automatically republishes that run overlaying just those chunks - never a full 5-hour redo for one glitch.
+name: patch-video
+on:
+  workflow_dispatch:
+    inputs:
+      reuse_run: { description: "run id of the make-video run that found the problem (has work-audio)", required: true }
+      targets: { description: "comma list of render-matrix targets, e.g. main-6,v1-1,v0-2", required: true }
+      kind: { description: "song | lesson (passed through to the republish)", default: "song" }
+      privacy: { description: "public | private (passed through to the republish)", default: "public" }
+permissions: { contents: write, actions: write }
+env: { CORE_REPO: Akhilesh-raje/You-factory }
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { matrix: "${{ steps.m.outputs.matrix }}" }
+    steps:
+      - id: m
+        env: { TARGETS: "${{ inputs.targets }}" }
+        run: |
+          python3 -c "
+          import json, os
+          targets = [t for t in os.environ['TARGETS'].split(',') if t]
+          print('matrix=' + json.dumps({'include': [{'target': t} for t in targets]}))" >> "$GITHUB_OUTPUT"
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.CORE_REPO }}", path: core }
+      - uses: actions/download-artifact@v4
+        with: { name: work-audio, path: work, run-id: "${{ inputs.reuse_run }}", github-token: "${{ secrets.GITHUB_TOKEN }}" }
+      - name: Blender 4.2 LTS
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxkbcommon0 libxrender1 libxxf86vm1 libxfixes3 libsm6 libgl1 libegl1 >/dev/null
+          curl -sSL -o /tmp/b.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+          mkdir -p /tmp/blender && tar -xf /tmp/b.tar.xz -C /tmp/blender --strip-components=1
+      - name: Re-render this one chunk/part
+        env: { CORE: core, PLAN: work/plan.json, TIMING: work/timing.json }
+        run: |
+          T="${{ matrix.target }}"
+          if [[ "$T" == main-* ]]; then
+            CH=${T#main-}
+            D=$(python3 -c "import json;print(json.load(open('work/timing.json'))['duration'])")
+            PER=$(python3 -c "import math;print(2*math.ceil(math.ceil($D*24)/14/2))")
+            export CLAY_START=$(( CH * PER + 1 )) CLAY_END=$(( CH * PER + PER ))
+          else
+            V=${T%-*}; P=${T##*-}; K=${V#v}
+            export CLAY_VERTICAL=1 CLAY_LEN=30
+            export CLAY_T0=$(python3 -c "import json;print(json.load(open('work/shorts.json'))['vertical'][$K])")
+            export CLAY_START=$(( P * 240 + 1 )) CLAY_END=$(( P * 240 + 240 ))
+          fi
+          mkdir -p out; START=$(date +%s)
+          /tmp/blender/blender -b --python engine/clay_show.py -- out full 2>&1 | grep -E "Traceback|Error|line [0-9]" | tail -30
+          N=$(ls out/f_*.png 2>/dev/null | wc -l); echo "$T: $N frames in $(( $(date +%s) - START )) s"
+          [ "$N" -gt 0 ] || { echo "no frames rendered"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with: { name: "frames-patch-${{ matrix.target }}", path: out, retention-days: 3 }
+  republish:
+    needs: render
+    if: always() && needs.render.result == 'success'
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+    steps:
+      - name: Dispatch the republish, overlaying the patched chunks
+        run: |
+          gh workflow run make-video.yml -R "${{ github.repository }}" --ref main -f kind="${{ inputs.kind }}" -f privacy="${{ inputs.privacy }}" \
+            -f reuse_run="${{ inputs.reuse_run }}" -f patch_run="${{ github.run_id }}" -f patch_targets="${{ inputs.targets }}" -f patch_attempt=1
+  heal:
+    needs: render
+    if: failure()
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+    steps:
+      - name: The patch itself failed to render - fall back to a full remake instead of trying forever
+        run: |
+          gh workflow run make-video.yml -R "${{ github.repository }}" --ref main -f kind="${{ inputs.kind }}" -f privacy="${{ inputs.privacy }}" -f retry=1

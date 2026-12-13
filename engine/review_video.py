@@ -1,8 +1,13 @@
 """
 The AI reviewer looks at the FINISHED video, just before publishing (after the automatic checks in qa.py).
-  python engine/review_video.py work/   -> adds its verdict to work/qa.json
+  python engine/review_video.py work/   -> adds its verdict + patch targets to work/qa.json
 It sees picture sheets of the whole main video (one frame every 2 s, with captions) and of every Short,
-plus the lyrics, and decides:  publish | remake (something looks broken) | dump (the topic itself is wrong).
+plus the lyrics, and decides:
+  publish - goes out as is
+  patch   - one or two short, local problems (a glitch, a frozen bit) that re-rendering just that
+            stretch would fix; the rest of the video is kept
+  remake  - something is wrong throughout, or in a way a small patch can't fix; start over
+  dump    - the topic/content itself is unsuitable; skip it for good
 If the AI can't be reached, the automatic checks alone decide (never blocks a good video forever).
 """
 import json, pathlib, subprocess, sys
@@ -32,25 +37,47 @@ lyrics = plan.get("lyrics_core") or plan.get("lyrics") or plan.get("script", "")
 try:
     d = llm_json(f"""You are the final reviewer of a children's (ages 1-6) clay-animation video before it goes public on YouTube.
 Title: {plan.get('yt_title')}
-Pictures (in this order): {names}. "main_*" sheets show the main video, one frame every 2 seconds (time stamp top-left);
+Pictures (in this order): {names}. "main_*" sheets show the main video, one frame every 2 seconds (time stamp top-left,
+in that SHEET's own clip - "main" is the main video, "short_0".."short_3" is that Short, each its own clock starting at 0);
 "short_*" sheets show each vertical Short. Song/lesson text:
 {str(lyrics)[:2500]}
 Automatic checks found: {qa.get('problems') or 'nothing'}
 
-Look carefully at EVERY frame. Report anything abnormal: black/dark or glitched frames, the camera inside an object,
-a missing or broken character, objects floating or cut in half, garbled or misspelled captions, captions not from the
-text above, anything scary, unsafe or unsuitable for small children. A night scene being darker is normal.
-JSON: {{"verdict": "publish" | "remake" | "dump", "problems": ["short plain sentences with the time"], "note": "one sentence"}}
-remake = something in the picture is broken (making it again will fix it). dump = the topic/content itself is unsuitable.""",
+Judge the WHOLE thing: picture quality, how good and lively the animation looks (camera, dancing, friends popping in),
+whether the captions track the song, and the overall premium feel - not just whether anything is technically broken.
+Report anything abnormal too: black/dark or glitched frames, the camera inside an object, a missing or broken character,
+objects floating or cut in half, garbled or misspelled captions, captions not from the text above, anything scary,
+unsafe or unsuitable for small children. A night scene being darker than a day scene is normal, not a problem.
+
+JSON: {{"verdict": "publish" | "patch" | "remake" | "dump",
+"problems": [{{"clip": "main" | "short_0" | "short_1" | "short_2" | "short_3", "start_s": 12.0, "end_s": 15.0,
+"what": "one plain sentence"}}],
+"note": "one sentence overall"}}
+Pick "patch" ONLY when the rest of the video is good and the problem(s) are each a few seconds in ONE place that
+re-rendering just that stretch would fix (e.g. one glitch, one frozen or overlapping moment). Give every "patch"
+problem an accurate start_s/end_s in that clip's own time - re-rendering is done by that window alone.
+Pick "remake" when something is wrong broadly (the whole thing looks flat, lifeless or low-effort, bad pacing or
+dancing throughout, repeated glitches in different places, or a problem not tied to a short window).
+Pick "dump" when the topic or content itself is unsuitable, not the rendering.
+If there is no real problem and the video is good quality, pick "publish" even if the automatic checks above found
+something very minor.""",
                  temperature=0.2, images=[f.read_bytes() for f in files])
     v = d.get("verdict", "publish")
+    probs = d.get("problems") or []
     qa["ai_review"] = d
     if v != "publish":
         qa["ok"] = False
-        qa["problems"] = qa.get("problems", []) + [f"AI reviewer ({v}): {p}" for p in d.get("problems", [])] or [f"AI reviewer: {v}"]
+        qa["problems"] = qa.get("problems", []) + [
+            f"AI reviewer ({v}): {p.get('clip', '?')} {p.get('start_s', '?')}-{p.get('end_s', '?')}s: {p.get('what', '')}"
+            for p in probs
+        ] or [f"AI reviewer: {v} - {d.get('note', '')}"]
         if v == "dump":
             qa["dump"] = True
-    print("AI picture review:", v, d.get("problems"), d.get("note"))
+        if v == "patch" and probs:
+            qa["patch_targets"] = probs
+        elif v == "patch":
+            v = qa["ai_review"]["verdict"] = "remake"   # said "patch" but gave nothing to patch - treat as remake
+    print("AI picture review:", v, probs, d.get("note"))
 except Exception as e:  # noqa: BLE001
     qa["ai_review"] = {"verdict": "unavailable", "error": str(e)[:200]}
     print("AI picture review unavailable - automatic checks decide:", str(e)[:200])

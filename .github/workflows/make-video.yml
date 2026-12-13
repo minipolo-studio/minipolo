@@ -14,7 +14,9 @@ on:
       dry_run: { description: "true = make the full video but upload nothing (goes to the previews branch)", default: "false" }
       force: { description: "tests only: what to make, e.g. rhymes:twinkle | alphabet:B | numbers:5", default: "" }
       reuse_run: { description: "publish the finished pieces (audio + frames) of an earlier dry run instead of making them again - give its run id", default: "" }
-      patch_run: { description: "optional: run id of a fix-intro run whose frames-fix-* replace the first frames", default: "" }
+      patch_run: { description: "optional: run id of a patch-video run whose frames-patch-* replace the matching chunks", default: "" }
+      patch_targets: { description: "comma list matching patch_run, e.g. main-6,v1-1", default: "" }
+      patch_attempt: { description: "set by the publish job: 1 once a patch has been tried, so it is only tried once", default: "0" }
 permissions: { contents: write, actions: write, issues: write }
 concurrency: { group: make-video, cancel-in-progress: false }
 env:
@@ -228,12 +230,17 @@ jobs:
         with: { path: frames/v0, pattern: "frames-v0-*", merge-multiple: true, run-id: "${{ inputs.reuse_run || github.run_id }}", github-token: "${{ secrets.GITHUB_TOKEN }}" }
       - uses: actions/download-artifact@v4
         with: { path: frames/v1, pattern: "frames-v1-*", merge-multiple: true, run-id: "${{ inputs.reuse_run || github.run_id }}", github-token: "${{ secrets.GITHUB_TOKEN }}" }
-      - uses: actions/download-artifact@v4
-        if: inputs.patch_run != ''
-        with: { path: frames/main, name: frames-fix-main, run-id: "${{ inputs.patch_run }}", github-token: "${{ secrets.GITHUB_TOKEN }}" }
-      - uses: actions/download-artifact@v4
-        if: inputs.patch_run != ''
-        with: { path: frames/v0, name: frames-fix-v0, run-id: "${{ inputs.patch_run }}", github-token: "${{ secrets.GITHUB_TOKEN }}" }
+      - name: Overlay any patched chunks (frames-patch-<target> from a patch-video run, over the originals)
+        if: inputs.patch_run != '' && inputs.patch_targets != ''
+        run: |
+          IFS=',' read -ra TARGETS <<< "${{ inputs.patch_targets }}"
+          for T in "${TARGETS[@]}"; do
+            [ -z "$T" ] && continue
+            if [[ "$T" == main-* ]]; then DIR=frames/main; else DIR="frames/${T%-*}"; fi
+            mkdir -p "$DIR"
+            gh run download ${{ inputs.patch_run }} -R "${{ github.repository }}" -n "frames-patch-$T" -D "$DIR"
+            echo "patched $T -> $DIR"
+          done
       - name: Assemble the video, thumbnail and Shorts
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
@@ -282,6 +289,20 @@ jobs:
           HOLD=$(python3 -c "import json;p=json.load(open('work/plan.json'));q=json.load(open('work/qa.json'));print('true' if p.get('hold') or not q['ok'] else 'false')")
           echo "hold=$HOLD" >> "$GITHUB_OUTPUT"
           QAOK=$(python3 -c "import json;print(json.load(open('work/qa.json'))['ok'])")
+          VERDICT=$(python3 -c "import json;print(json.load(open('work/qa.json')).get('ai_review',{}).get('verdict','publish'))")
+          if [ "$QAOK" != "True" ] && [ "$VERDICT" = "patch" ] && [ "${{ inputs.dry_run }}" != "true" ] && [ "${{ inputs.patch_attempt }}" != "1" ]; then
+            # one or two short, local problems: re-render just that stretch instead of throwing the whole video away.
+            # patch-video.yml renders the listed chunks and, when it is done, dispatches the republish itself -
+            # we do not wait here (a patch can take hours; no point tying up this runner to watch it).
+            TARGETS=$(python3 engine/patch_targets.py work)
+            if [ -n "$TARGETS" ]; then
+              echo "remake=true" >> "$GITHUB_OUTPUT"
+              echo "patching: $TARGETS"
+              gh workflow run patch-video.yml -R "${{ github.repository }}" --ref main -f reuse_run="${{ github.run_id }}" \
+                -f targets="$TARGETS" -f kind="${{ inputs.kind }}" -f privacy="${{ inputs.privacy }}"
+              exit 0
+            fi
+          fi
           if [ "$QAOK" != "True" ] && [ "${{ inputs.dry_run }}" != "true" ] && [ "${{ inputs.retry }}" != "1" ]; then
             # a broken picture is never published: make the video again from scratch, automatically (once)
             echo "remake=true" >> "$GITHUB_OUTPUT"

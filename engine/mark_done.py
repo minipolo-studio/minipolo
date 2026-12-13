@@ -3,6 +3,11 @@ import json, pathlib, sys, datetime as dt
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 W = pathlib.Path(sys.argv[1])
 plan = json.loads((W / "plan.json").read_text(encoding="utf-8")); up = json.loads((W / "uploaded.json").read_text())
+if up.get("dumped"):   # the AI reviewer threw this topic away: pass over it for good, publish nothing
+    f = ROOT / "state" / "progress.json"; st = json.loads(f.read_text()) if f.exists() else {}
+    s = plan["series"]; ptr = "rhymes" if s == "rhymes" else f"{s}_{plan['kind']}"
+    st[ptr] = int(st.get(ptr, 0)) + 1 + int(plan.get("skipped", 0)); f.write_text(json.dumps(st, indent=1))
+    sys.exit(print("dumped - moved on to the next topic") or 0)
 if "long" not in up:
     sys.exit(print("not uploaded - pointers unchanged (the next run retries this item)") or 0)
 f = ROOT / "state" / "progress.json"; st = json.loads(f.read_text()) if f.exists() else {}

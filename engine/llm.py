@@ -1,5 +1,5 @@
 """Free LLMs for JSON (Gemini free tier first, then OpenRouter free models) - the same keys as You-factory."""
-import json, os, re, time, urllib.request, urllib.error
+import base64, json, os, re, time, urllib.request, urllib.error
 
 GEMINI = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-3-flash-preview", "gemini-flash-lite-latest", "gemini-2.5-flash-lite"]
 
@@ -15,13 +15,15 @@ def _parse(text):
     return json.loads(text[a:b + 1], strict=False)
 
 
-def llm_json(prompt, system="", temperature=0.8):
+def llm_json(prompt, system="", temperature=0.8, images=None):
+    """images: optional list of JPEG bytes (Gemini only - the picture reviewer)"""
     errors = []
     key = os.environ.get("GEMINI_API_KEY")
     for model in GEMINI if key else []:
         for attempt in range(2):
             try:
-                body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                parts = [{"text": prompt}] + [{"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(b).decode()}} for b in (images or [])]
+                body = {"contents": [{"role": "user", "parts": parts}],
                         "generationConfig": {"responseMimeType": "application/json", "temperature": temperature, "maxOutputTokens": 8000}}
                 if system:
                     body["systemInstruction"] = {"parts": [{"text": system}]}
@@ -37,6 +39,8 @@ def llm_json(prompt, system="", temperature=0.8):
                 break
             except Exception as e:  # noqa: BLE001
                 errors.append(f"{model}: {str(e)[:120]}"); break
+    if images:
+        raise RuntimeError("picture review needs Gemini: " + "; ".join(errors))
     okey = os.environ.get("OPENROUTER_API_KEY")
     for model in (["deepseek/deepseek-chat-v3.1:free", "meta-llama/llama-3.3-70b-instruct:free"] if okey else []):
         try:

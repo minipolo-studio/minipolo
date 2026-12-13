@@ -214,6 +214,8 @@ jobs:
       IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
       IG_USER_ID: ${{ secrets.IG_USER_ID }}
       YT_PRIVACY: ${{ inputs.privacy }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -264,6 +266,19 @@ jobs:
         id: qa
         run: |
           python3 engine/qa.py work || true
+          python3 engine/review_video.py work || true
+          if [ "$(python3 -c "import json;print(json.load(open('work/qa.json')).get('dump', False))")" = "True" ] && [ "${{ inputs.dry_run }}" != "true" ]; then
+            # the AI reviewer says the topic itself is unsuitable: skip it for good and make the next topic instead
+            echo '{"dumped": true}' > work/uploaded.json
+            python3 engine/reject.py work/plan.json work/qa.json || true
+            python3 engine/mark_done.py work
+            git config user.name "mini-polo-bot" && git config user.email "mini-polo-bot@users.noreply.github.com"
+            git add state && git commit -q -m "dumped $(python3 -c "import json;print(json.load(open('work/plan.json'))['id'])")" && for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 5; done
+            rm work/uploaded.json
+            echo "remake=true" >> "$GITHUB_OUTPUT"
+            gh workflow run make-video.yml -R "${{ github.repository }}" --ref main -f kind="${{ inputs.kind }}" -f privacy="${{ inputs.privacy }}"
+            exit 0
+          fi
           HOLD=$(python3 -c "import json;p=json.load(open('work/plan.json'));q=json.load(open('work/qa.json'));print('true' if p.get('hold') or not q['ok'] else 'false')")
           echo "hold=$HOLD" >> "$GITHUB_OUTPUT"
           QAOK=$(python3 -c "import json;print(json.load(open('work/qa.json'))['ok'])")

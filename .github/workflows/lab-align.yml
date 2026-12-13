@@ -1,0 +1,24 @@
+# Lab (no publishing): how well is sung audio understood by each speech model, and how well do captions line up?
+name: lab-align
+on:
+  workflow_dispatch:
+    inputs:
+      models: { description: "space separated", default: "small.en medium.en" }
+jobs:
+  align:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy: { fail-fast: false, matrix: { model: ["small.en", "medium.en", "large-v3-turbo"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: Akhilesh-raje/You-factory, path: core }
+      - run: |
+          pip install -q numpy librosa faster-whisper soundfile
+          for s in twinkle:twinkle a_is_for_apple:a_is_for_apple; do
+            n=${s%%:*}; curl -sSL -o /tmp/$n.mp3 "https://raw.githubusercontent.com/Akhilesh-raje/You-factory/previews/songs/${n/a_is_for_apple/a_is_for_apple}-ace.mp3"
+          done
+          ls -la /tmp/*.mp3
+          for song in twinkle a_is_for_apple; do for mode in none lyrics; do
+            python engine/align_lab.py /tmp/$song.mp3 core/kids/songs/$song.json ${{ matrix.model }} $mode 2>&1 | grep -v Warning
+          done; done

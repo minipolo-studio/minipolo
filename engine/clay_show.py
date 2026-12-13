@@ -391,7 +391,9 @@ if MODE == "stills":
         scene.render.resolution_x, scene.render.resolution_y = 960, 540
     scene.cycles.samples = 16
     marks = sorted({2.0, T_BIG + 0.3} | {at + 0.6 for _, at, _, _, _ in cast[:3]} | {a + 1.0 for a, _ in CHORUS[:1]})
-    for sec in [m for m in marks if T0 <= m < T0 + TLEN][:6]:
+    if RICH:   # a look at the camera shots and the animal friends too
+        marks = sorted({2.0, FIRST + 4, FIRST + 14, FIRST + 24, FIRST + 31} | {BEATS[16 * q] + 1.2 for q in range(1, 4) if 16 * q < len(BEATS)})
+    for sec in [m for m in marks if T0 <= m < T0 + TLEN][:8]:
         scene.frame_set(int((sec - T0) * FPS) + 1)
         scene.render.filepath = os.path.join(OUT, f"still_{'v' if VERT else 'h'}_{sec:05.1f}.png"); bpy.ops.render.render(write_still=True)
         print("still", sec, flush=True)

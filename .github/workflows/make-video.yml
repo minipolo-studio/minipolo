@@ -1,6 +1,6 @@
 # Mini Polo: one complete video, start to finish, no human needed.
 #   plan (what to make + lyrics) -> audio (sung song via ACE-Step, or Polo's spoken lesson + kid-pop bed)
-#   -> listen (beats, words, lyric times) -> clay render: 12 machines for the main video, 6 for two vertical Shorts
+#   -> listen (beats, words, lyric times) -> clay render: 14 machines for the main video, 6 for two vertical Shorts
 #   -> assemble (sing-along captions, thumbnail, 4 Shorts) -> YouTube (made for kids) + Instagram + state.
 # Shared engines (clay world, music composer, voices, ACE-Step runner) come from the public You-factory repo.
 name: make-video
@@ -21,12 +21,14 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     if: vars.PAUSED != 'true'
-    outputs: { go: "${{ steps.gate.outputs.go }}" }
+    outputs: { go: "${{ steps.gate.outputs.go }}", cands: "${{ steps.gate.outputs.cands }}" }
     steps:
       - name: Connected? (never render hours of video that can't be uploaded)
         id: gate
         env: { YT: "${{ secrets.YT_TOKEN_JSON }}" }
         run: |
+          # songs are sung twice at once (two seeds) and the better one is kept
+          if [ "${{ inputs.kind }}" = "song" ]; then echo 'cands=["a","b"]' >> "$GITHUB_OUTPUT"; else echo 'cands=["a"]' >> "$GITHUB_OUTPUT"; fi
           if [ -n "$YT" ] || [ "${{ inputs.dry_run }}" = "true" ]; then echo "go=true" >> "$GITHUB_OUTPUT"
           else echo "go=false" >> "$GITHUB_OUTPUT"; echo "::notice::YouTube is not connected yet (secret YT_TOKEN_JSON) - nothing made. Run with dry_run=true to test."; fi
       - uses: actions/checkout@v4
@@ -58,7 +60,10 @@ jobs:
     needs: plan
     if: needs.plan.outputs.go == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix: { cand: "${{ fromJSON(needs.plan.outputs.cands) }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -72,46 +77,18 @@ jobs:
             3.12
       - name: Tools
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          # extra memory for the song model on a 16 GB machine
-          sudo swapoff -a || true; sudo fallocate -l 12G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile >/dev/null && sudo swapon /mnt/swapfile; free -g
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng >/dev/null
           python3.12 -m pip install -q numpy scipy soundfile faster-whisper librosa
-      - name: Sing the song (ACE-Step 1.5, CPU)
+      - name: Sing the song (ACE-Step 1.5, CPU), then listen to it
         if: inputs.kind == 'song'
+        env: { CORE: core, WHISPER_MODEL: medium.en, SEED: "${{ matrix.cand == 'a' && '7' || '23' }}" }
         run: |
-          curl -LsSf https://astral.sh/uv/install.sh | sh
-          git clone -q --depth 1 https://github.com/ACE-Step/ACE-Step-1.5.git /tmp/ace
-          cd /tmp/ace && ~/.local/bin/uv sync -q 2>&1 | tail -3
-          # ACE-Step stops any song that takes longer than 600 s; on a CPU a 100 s song needs ~12 min - allow an hour
-          python3 - <<'PY'
-          import pathlib, re
-          for f in pathlib.Path("/tmp/ace/acestep").rglob("*.py"):
-              t = f.read_text(encoding="utf-8", errors="ignore")
-              if "timeout" not in t.lower():
-                  continue
-              n = re.sub(r"(timeout\w*\s*[:=]\s*(?:float\s*=\s*|int\s*=\s*)?)(600(?:\.0)?)\b", r"\g<1>3600", t, flags=re.I)
-              n = re.sub(r"(getenv\([^)]*TIMEOUT[^)]*,\s*[\"']?)600([\"']?\))", r"\g<1>3600\2", n, flags=re.I)
-              for m in re.finditer(r".*\b600\b.*", t):
-                  if "timeout" in m.group(0).lower(): print("  600 near timeout:", f.name, m.group(0).strip()[:120])
-              if n != t:
-                  f.write_text(n, encoding="utf-8"); print("raised generation timeout in", f)
-          PY
-          export ACESTEP_GENERATION_TIMEOUT=3600 ACESTEP_SERVICE_TIMEOUT=3600
-          sing() { ACE_SEED=$1 ACE_ROOT=/tmp/ace ~/.local/bin/uv run python $GITHUB_WORKSPACE/core/scripts/sing_ace.py \
-                     $GITHUB_WORKSPACE/work/plan.json $GITHUB_WORKSPACE/work "$SECS" 2>&1 | grep --line-buffered -vE "it/s\]|%\|"; }
-          SECS=$(python3 -c "import json;print(json.load(open('$GITHUB_WORKSPACE/config.json'))['daily']['song_seconds'])")
-          sing 7
-          cd $GITHUB_WORKSPACE
+          engine/ace_setup.sh
+          SECS=$(python3 -c "import json;print(json.load(open('work/plan.json'))['seconds'])")
+          echo "singing $SECS s (seed $SEED)"
+          engine/sing.sh work/plan.json work $SECS $SEED
           ffmpeg -v error -y -i work/plan-ace.mp3 -ar 48000 -ac 2 work/audio.wav
           python3.12 engine/timing.py --music work/audio.wav --voice work/audio.wav --plan work/plan.json --out work/timing.json
-          R=$(python3.12 -c "import json;print(json.load(open('work/timing.json'))['heard_ratio'])")
-          echo "words heard ratio: $R"
-          if python3.12 -c "import sys;sys.exit(0 if $R < 0.35 else 1)"; then
-            echo "lyrics came out unclear - singing it again with a new seed"
-            (cd /tmp/ace && sing 23); ffmpeg -v error -y -i work/plan-ace.mp3 -ar 48000 -ac 2 work/audio.wav
-            python3.12 engine/timing.py --music work/audio.wav --voice work/audio.wav --plan work/plan.json --out work/timing.json
-          fi
       - name: Polo speaks the lesson (Chatterbox, approved voice) over the kid-pop bed
         if: inputs.kind == 'lesson'
         run: |
@@ -127,13 +104,27 @@ jobs:
           /tmp/vc/bin/python engine/lesson_voice.py work/plan.json work/ref.wav work 2>&1 | grep -vE "it/s|Sampling"
           python3.12 engine/mix_lesson.py core work
           python3.12 engine/timing.py --music work/music.wav --voice work/voice.wav --plan work/plan.json --line-times work/line_times.json --out work/timing.json
-      - name: Pick the Shorts
-        run: python3.12 engine/shorts_plan.py work/timing.json work/shorts.json
+      - uses: actions/upload-artifact@v4
+        with: { name: "cand-${{ matrix.cand }}", path: work, retention-days: 3 }
+
+  pick:
+    needs: [plan, audio]
+    if: always() && needs.plan.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: cands, pattern: "cand-*" }
+      - name: Keep the better-sung version, pick the Shorts
+        run: |
+          mkdir -p work
+          python3 engine/pick.py cands work
+          python3 engine/shorts_plan.py work/timing.json work/shorts.json
       - uses: actions/upload-artifact@v4
         with: { name: work-audio, path: work, retention-days: 3 }
 
   render:
-    needs: audio
+    needs: pick
     runs-on: ubuntu-latest
     timeout-minutes: 300
     strategy:
@@ -152,6 +143,8 @@ jobs:
           - { chunk: 9 }
           - { chunk: 10 }
           - { chunk: 11 }
+          - { chunk: 12 }
+          - { chunk: 13 }
           - { short: 0, part: 0 }
           - { short: 0, part: 1 }
           - { short: 0, part: 2 }
@@ -179,7 +172,7 @@ jobs:
             NAME="v${{ matrix.short }}-${{ matrix.part }}"
           else
             D=$(python3 -c "import json;print(json.load(open('work/timing.json'))['duration'])")
-            PER=$(python3 -c "import math;print(2*math.ceil(math.ceil($D*24)/12/2))")
+            PER=$(python3 -c "import math;print(2*math.ceil(math.ceil($D*24)/14/2))")
             export CLAY_START=$(( ${{ matrix.chunk }} * PER + 1 )) CLAY_END=$(( ${{ matrix.chunk }} * PER + PER ))
             NAME="main-${{ matrix.chunk }}"
           fi
@@ -192,8 +185,8 @@ jobs:
         with: { name: "frames-${{ env.NAME }}", path: out, retention-days: 2 }
 
   publish:
-    needs: [plan, audio, render]
-    if: always() && needs.audio.result == 'success'
+    needs: [plan, pick, render]
+    if: always() && needs.pick.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -301,7 +294,7 @@ jobs:
           PY
 
   heal:
-    needs: [plan, audio, render, publish]
+    needs: [plan, audio, pick, render, publish]
     if: inputs.dry_run != 'true' && (failure() || (always() && needs.publish.result == 'skipped' && needs.plan.outputs.go == 'true'))
     runs-on: ubuntu-latest
     env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }

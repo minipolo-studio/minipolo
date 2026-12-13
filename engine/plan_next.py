@@ -9,6 +9,7 @@ import json, os, pathlib, re, sys, datetime as dt
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "engine"))
 from llm import llm_json  # noqa: E402
+from longform import extend, seconds_for  # noqa: E402
 
 CFG = json.loads((ROOT / "config.json").read_text())
 RHY = json.loads((ROOT / "curriculum" / "rhymes.json").read_text())
@@ -80,7 +81,7 @@ plan = {"kind": kind, "series": series, "scene": "day", "props": [], "big": "", 
 if kind == "song" and series == "rhymes":
     key = FORCE.split(":")[1] if FORCE else CFG["rhyme_order"][get("rhymes") % len(CFG["rhyme_order"])]
     r = RHY[key]
-    plan.update(item=key, title=r["title"], lyrics=r["lyrics"], scene=r.get("scene", "day"), big=r.get("big", ""), bpm=r.get("bpm", 104),
+    plan.update(item=key, title=r["title"], lyrics=extend(r["lyrics"]), lyrics_core=r["lyrics"], scene=r.get("scene", "day"), big=r.get("big", ""), bpm=r.get("bpm", 104),
                 mood=r.get("mood", "bouncy"), props=[{"prop": p, "count": 1} for p in r["props"]], original=False)
     plan["yt_title"] = f"{r['title']} | Nursery Rhymes for Kids | Mini Polo"
     plan["learn"] = "Sing along with a classic nursery rhyme - rhythm, rhyme and new words."
@@ -145,8 +146,10 @@ plan["yt_title"] = plan["yt_title"][:100]
 plan["playlist"] = series + ("_lesson" if kind == "lesson" and series != "rhymes" else "")
 plan["caption"] = CFG["ace_caption"].get(plan["mood"], CFG["ace_caption"]["bouncy"]) + (", traditional nursery rhyme" if not plan.get("original", True) else "")
 plan["hint_words"] = ["Polo", "Mini Polo"] + [p["prop"] for p in plan["props"]] + ([plan["big"]] if plan["big"] else [])
-words = plan["lyrics"]
+words = plan.get("lyrics_core", plan["lyrics"])
 plain = "\n".join(l for l in words.splitlines() if not l.strip().startswith("["))
+if kind == "song":   # as long as the lyrics need: ~5 s a line, or the song model skips lines
+    plan["seconds"] = seconds_for(plan["lyrics"], plan["bpm"])
 credit = ("Original song written for Mini Polo." if plan.get("original", True) and kind == "song" else
           "Traditional nursery rhyme (public domain) with brand-new music by Mini Polo." if kind == "song" else "A Mini Polo lesson.")
 plan["description"] = (f"{plan['title']} with Polo, the friendly clay snow leopard! 🐾\n\n"
@@ -157,5 +160,5 @@ plan["tags"] = ["mini polo", "kids songs", "nursery rhymes", "phonics song", "ab
                 "songs for children", "clay animation", "counting song"] + [p["prop"] for p in plan["props"]]
 out.parent.mkdir(parents=True, exist_ok=True)
 out.write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
-print(json.dumps({k: plan[k] for k in ("id", "title", "yt_title", "big", "props")}, ensure_ascii=False))
+print(json.dumps({k: plan[k] for k in ("id", "title", "yt_title", "big", "props")} | {"seconds": plan.get("seconds")}, ensure_ascii=False))
 print(plan["lyrics"])

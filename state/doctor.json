@@ -8,5 +8,15 @@
   "kind": "transient",
   "summary": "The Blender rendering worker timed out or was terminated before completing any frames.",
   "action": "already a retry - opened an issue"
+ },
+ {
+  "run": "49125949308",
+  "date": "2026-12-13 15:12",
+  "failed": [
+   "publish / Assemble the video, thumbnail and Shorts"
+  ],
+  "kind": "needs_user",
+  "summary": "The workflow step has a syntax error in an inline Python snippet calculating font size due to a missing closing parenthesis. Because workflow YAML files cannot be modified by the automation, the repository owner needs to fix it.",
+  "action": "opened an issue for you"
  }
 ]

@@ -63,12 +63,17 @@ jobs:
         with: { name: "frames-patch-${{ matrix.target }}", path: out, retention-days: 3 }
   republish:
     needs: render
+    timeout-minutes: 330
     if: always() && needs.render.result == 'success'
     runs-on: ubuntu-latest
     env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
     steps:
-      - name: Dispatch the republish, overlaying the patched chunks
+      - name: Dispatch the republish, overlaying the patched chunks (after the original run has fully finished)
         run: |
+          for i in $(seq 1 300); do
+            S=$(gh run view "${{ inputs.reuse_run }}" -R "${{ github.repository }}" --json status --jq .status)
+            [ "$S" = "completed" ] && break; sleep 60
+          done
           gh workflow run make-video.yml -R "${{ github.repository }}" --ref main -f kind="${{ inputs.kind }}" -f privacy="${{ inputs.privacy }}" \
             -f reuse_run="${{ inputs.reuse_run }}" -f patch_run="${{ github.run_id }}" -f patch_targets="${{ inputs.targets }}" -f patch_attempt=1
   heal:

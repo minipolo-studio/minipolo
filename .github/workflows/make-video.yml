@@ -18,7 +18,7 @@ on:
       patch_targets: { description: "comma list matching patch_run, e.g. main-6,v1-1", default: "" }
       patch_attempt: { description: "set by the publish job: 1 once a patch has been tried, so it is only tried once", default: "0" }
 permissions: { contents: write, actions: write, issues: write }
-concurrency: { group: make-video, cancel-in-progress: false }
+concurrency: { group: "make-video-${{ inputs.reuse_run }}", cancel-in-progress: false }
 env:
   CORE_REPO: Akhilesh-raje/You-factory
 
@@ -205,9 +205,32 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: "frames-${{ env.NAME }}", path: out, retention-days: 2 }
 
+  gaps:
+    # a render job that crashed leaves a hole: re-render just those chunks (patch-video) instead of publishing a broken video
+    needs: [pick, render]
+    if: always() && needs.pick.result == 'success' && inputs.reuse_run == ''
+    runs-on: ubuntu-latest
+    outputs: { patch: "${{ steps.g.outputs.patch }}" }
+    env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+    steps:
+      - id: g
+        run: |
+          HAVE=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?per_page=100" --jq '.artifacts[].name')
+          MISS=""
+          for t in main-0 main-1 main-2 main-3 main-4 main-5 main-6 main-7 main-8 main-9 main-10 main-11 main-12 main-13 v0-0 v0-1 v0-2 v1-0 v1-1 v1-2; do
+            echo "$HAVE" | grep -qx "frames-$t" || MISS="$MISS,$t"
+          done
+          MISS=${MISS#,}
+          if [ -n "$MISS" ] && [ "${{ inputs.dry_run }}" != "true" ]; then
+            echo "missing chunks: $MISS - patching them"
+            gh workflow run patch-video.yml -R "${{ github.repository }}" --ref main -f reuse_run="${{ github.run_id }}" \
+              -f targets="$MISS" -f kind="${{ inputs.kind }}" -f privacy="${{ inputs.privacy }}"
+            echo "patch=true" >> "$GITHUB_OUTPUT"
+          fi
+
   publish:
-    needs: [plan, pick, render]
-    if: always() && vars.PAUSED != 'true' && (needs.pick.result == 'success' || inputs.reuse_run != '')
+    needs: [plan, pick, render, gaps]
+    if: always() && vars.PAUSED != 'true' && needs.gaps.outputs.patch != 'true' && (needs.pick.result == 'success' || inputs.reuse_run != '')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -366,8 +389,8 @@ jobs:
           PY
 
   heal:
-    needs: [plan, audio, pick, render, publish]
-    if: inputs.dry_run != 'true' && (failure() || (always() && needs.publish.result == 'skipped' && needs.plan.outputs.go == 'true'))
+    needs: [plan, audio, pick, render, gaps, publish]
+    if: inputs.dry_run != 'true' && needs.gaps.outputs.patch != 'true' && (failure() || (always() && needs.publish.result == 'skipped' && needs.plan.outputs.go == 'true'))
     runs-on: ubuntu-latest
     env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
     steps:

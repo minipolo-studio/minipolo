@@ -266,6 +266,14 @@ jobs:
           python3 engine/qa.py work || true
           HOLD=$(python3 -c "import json;p=json.load(open('work/plan.json'));q=json.load(open('work/qa.json'));print('true' if p.get('hold') or not q['ok'] else 'false')")
           echo "hold=$HOLD" >> "$GITHUB_OUTPUT"
+          QAOK=$(python3 -c "import json;print(json.load(open('work/qa.json'))['ok'])")
+          if [ "$QAOK" != "True" ] && [ "${{ inputs.dry_run }}" != "true" ] && [ "${{ inputs.retry }}" != "1" ]; then
+            # a broken picture is never published: make the video again from scratch, automatically (once)
+            echo "remake=true" >> "$GITHUB_OUTPUT"
+            echo "QA failed - remaking: $(cat work/qa.json)"
+            gh workflow run make-video.yml -R "${{ github.repository }}" --ref main -f kind="${{ inputs.kind }}" -f privacy="${{ inputs.privacy }}" -f retry=1
+            exit 0
+          fi
           if [ "$HOLD" = "true" ] && [ "${{ inputs.dry_run }}" != "true" ]; then
             echo "YT_PRIVACY=private" >> "$GITHUB_ENV"
             gh issue create -R "${{ github.repository }}" --title "Held for your review: $(python3 -c "import json;print(json.load(open('work/plan.json'))['yt_title'][:70])")" \
@@ -287,16 +295,16 @@ jobs:
           cd pv && git config user.name "mini-polo-bot" && git config user.email "mini-polo-bot@users.noreply.github.com"
           git add -A && git commit -q -m "dry run $ID" && git push -q origin HEAD:previews
       - name: Upload to YouTube (made for kids)
-        if: inputs.dry_run != 'true'
+        if: inputs.dry_run != 'true' && steps.qa.outputs.remake != 'true'
         run: python3 engine/upload_yt.py work
       - name: Keep the song for compilations
-        if: inputs.kind == 'song' && inputs.dry_run != 'true'
+        if: inputs.kind == 'song' && inputs.dry_run != 'true' && steps.qa.outputs.remake != 'true'
         run: |
           ID=$(python3 -c "import json;print(json.load(open('work/plan.json'))['id'])")
           gh release view library >/dev/null 2>&1 || gh release create library --title "Mini Polo song library" --latest=false --notes "Finished song videos, reused for compilations."
           cp work/main.mp4 "work/$ID.mp4" && gh release upload library "work/$ID.mp4" --clobber
       - name: Instagram Reels
-        if: inputs.dry_run != 'true' && steps.qa.outputs.hold != 'true'
+        if: inputs.dry_run != 'true' && steps.qa.outputs.remake != 'true' && steps.qa.outputs.hold != 'true'
         continue-on-error: true
         run: python3 engine/upload_ig.py work
       - name: Record progress

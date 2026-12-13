@@ -56,6 +56,25 @@ def retry(note):
     return "re-ran the video once"
 
 
+# jobs that GitHub refused to start never have a log: read GitHub's own note on them
+notes = []
+for j in info["jobs"]:
+    if j.get("conclusion") == "failure" and not j.get("steps"):
+        jid = str(j.get("databaseId") or "")
+        r = sh("gh", "api", f"repos/{REPO}/check-runs/{jid}/annotations", "--jq", ".[].message", check=False) if jid else None
+        notes.append(f"{j['name']}: {(r.stdout.strip() if r else '') or 'did not start'}")
+billing = [n for n in notes if re.search(r"spending limit|payments have failed|billing", n, re.I)]
+if billing:
+    entry.update(kind="needs_user", summary="GitHub would not start the job: " + billing[0][:200], action="opened an issue for you")
+    issue("Mini Polo is stopped: GitHub Actions minutes",
+          f"GitHub refused to start a job: {billing[0]}\n\n**What to do:** check that github.com/{REPO} is **public** "
+          "(Settings - General - Danger Zone - Change visibility). Public repositories run free with no limit; "
+          f"private ones have 2,000 minutes a month.\n\nRun: {url}")
+    hist.append(entry); LOG.write_text(json.dumps(hist[-200:], indent=1))
+    sys.exit(0)
+if notes and not logtail.strip():
+    logtail = "Jobs did not start: " + "; ".join(notes)
+
 try:
     d = llm_json(f"""A GitHub Actions run that makes a children's video failed. Diagnose it.
 Failed steps: {failed}

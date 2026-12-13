@@ -2,7 +2,8 @@
 After rendering: is the finished video actually good? (automatic, no AI)
   python engine/qa.py work/      -> work/qa.json {ok, problems}
 - length matches the audio (no missing chunk of frames)
-- frames are not black, blank or frozen (brightness + detail + change over time on 12 samples)
+- frames are not black, blank or frozen: the whole video every second and every Short every half second
+  (a frame much darker than the rest of the video counts too, so night scenes are fine but a dark glitch is not)
 - loudness in a comfortable range for children (-20 .. -10 LUFS)
 """
 import json, pathlib, re, subprocess, sys
@@ -18,23 +19,42 @@ def probe(f):
 v, a = probe(W / "main.mp4"), probe(W / "audio.wav")
 if abs(v - a) > 2.5:
     problems.append(f"video is {v:.1f}s but the song is {a:.1f}s (frames missing?)")
-stats = []
-for k in range(12):
-    t = max(0.5, v * (k + 0.5) / 12)
-    r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.2f}", "-i", str(W / "main.mp4"), "-frames:v", "1", "-vf",
-                        "scale=160:90,format=gray", "-f", "rawvideo", "-"], capture_output=True)
-    px = list(r.stdout)
-    if not px:
-        problems.append(f"could not read a frame at {t:.0f}s"); continue
-    mean = sum(px) / len(px); var = sum((p - mean) ** 2 for p in px) / len(px)
-    stats.append((t, mean, var, px))
-    if mean < 25:
-        problems.append(f"frame at {t:.0f}s is almost black")
-    if var < 60:
-        problems.append(f"frame at {t:.0f}s is blank (no detail)")
-frozen = sum(1 for (_, _, _, p1), (_, _, _, p2) in zip(stats, stats[1:]) if sum(abs(x - y) for x, y in zip(p1, p2)) / len(p1) < 0.6)
-if frozen > 6:
-    problems.append(f"the picture hardly changes ({frozen} of 11 sample pairs identical)")
+def gray_frames(f, step):
+    """every `step` seconds, a tiny grey picture (one ffmpeg call)"""
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(f), "-vf", f"fps=1/{step},scale=80:45,format=gray",
+                        "-f", "rawvideo", "-"], capture_output=True)
+    n = 80 * 45
+    return [list(r.stdout[i:i + n]) for i in range(0, len(r.stdout) - n + 1, n)]
+
+
+def check(f, label, step):
+    fr = gray_frames(f, step)
+    if not fr:
+        problems.append(f"{label}: could not read the picture"); return []
+    means = [sum(p) / len(p) for p in fr]
+    med = sorted(means)[len(means) // 2]
+    bad = []
+    for i, (p, m) in enumerate(zip(fr, means)):
+        var = sum((x - m) ** 2 for x in p) / len(p)
+        if m < 25 or m < 0.45 * med or var < 60:
+            bad.append(round(i * step + step / 2, 1))
+    if bad:
+        problems.append(f"{label}: dark or blank picture at {bad[:8]} s")
+    return fr
+
+
+# the whole main video every second (catches a dark start, a missing chunk, a broken stretch anywhere)
+fr = check(W / "main.mp4", "main video", 1.0)
+pairs = [(a_, b_) for a_, b_ in zip(fr[::10], fr[10::10])]
+frozen = sum(1 for a_, b_ in pairs if sum(abs(x - y) for x, y in zip(a_, b_)) / len(a_) < 0.6)
+if pairs and frozen > len(pairs) * 0.5:
+    problems.append(f"the picture hardly changes ({frozen} of {len(pairs)} 10-second steps identical)")
+# every Short, every half second
+for sh in sorted(W.glob("short_*.mp4")):
+    check(sh, sh.stem, 0.5)
+    d = probe(sh)
+    if not (10 <= d <= 61):
+        problems.append(f"{sh.stem} is {d:.0f} s long")
 r = subprocess.run(["ffmpeg", "-i", str(W / "main.mp4"), "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True)
 m = re.findall(r"I:\s+(-?[\d.]+) LUFS", r.stderr)
 lufs = float(m[-1]) if m else None

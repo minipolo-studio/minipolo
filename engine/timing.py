@@ -45,5 +45,13 @@ else:
 print(f"lyric lines: {q['heard_lines']} heard, {q['guess_lines']} placed between heard lines, {q['hidden_lines']} not captioned (of {q['lines']}); word recall {q['word_recall']}")
 for l in placed:
     print(f"  {l['conf']:6} {l['start']:7.2f}-{l['end']:7.2f}  {l['text']}")
-json.dump({"bpm": tempo, "beats": [round(float(b), 3) for b in beats], "words": words, "lw": tok, "lines": placed, "duration": round(dur, 2),
+# a long silent tail (the song model pads songs it did not fill with lyrics) is cut off: end 9 s after the last sung line
+trim_to = None
+if placed and not a.line_times and dur - (placed[-1]["end"] + 9.0) > 4.0:
+    trim_to = round(placed[-1]["end"] + 9.0, 2)
+    dur = trim_to
+    beats = [b for b in beats if b <= trim_to]
+    words = [w for w in words if w["start"] < trim_to]
+    print(f"cutting the empty ending: song {trim_to:.0f} s")
+json.dump({"bpm": tempo, "beats": [round(float(b), 3) for b in beats], "words": words, "lw": tok, "lines": placed, "duration": round(dur, 2), "trim_to": trim_to,
            "heard_ratio": q["word_recall"], "quality": q}, open(a.out, "w"), indent=1)

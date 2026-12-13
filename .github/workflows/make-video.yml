@@ -103,6 +103,10 @@ jobs:
           engine/sing.sh work/plan.json work $SECS $SEED
           ffmpeg -v error -y -i work/plan-ace.mp3 -ar 48000 -ac 2 work/audio.wav
           python3.12 engine/timing.py --music work/audio.wav --voice work/audio.wav --plan work/plan.json --out work/timing.json
+          TRIM=$(python3 -c "import json;print(json.load(open('work/timing.json')).get('trim_to') or '')")
+          if [ -n "$TRIM" ]; then
+            ffmpeg -v error -y -i work/audio.wav -t "$TRIM" -af "afade=t=out:st=$(python3 -c "print(max(0,$TRIM-2.5))"):d=2.5" work/audio_t.wav && mv work/audio_t.wav work/audio.wav
+          fi
       - name: Polo speaks the lesson (Chatterbox, approved voice) over the kid-pop bed
         if: inputs.kind == 'lesson'
         run: |

@@ -368,6 +368,8 @@ jobs:
         run: python3 engine/upload_ig.py work
       - name: Record progress
         if: always() && inputs.dry_run != 'true'
+        env:
+          HELD: ${{ steps.qa.outputs.hold }}
         run: |
           [ -f work/uploaded.json ] && python3 engine/mark_done.py work || true
           git config user.name "mini-polo-bot" && git config user.email "mini-polo-bot@users.noreply.github.com"

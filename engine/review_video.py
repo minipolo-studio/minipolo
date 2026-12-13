@@ -43,6 +43,12 @@ in that SHEET's own clip - "main" is the main video, "short_0".."short_3" is tha
 {str(lyrics)[:2500]}
 Automatic checks found: {qa.get('problems') or 'nothing'}
 
+How to read the pictures: every sheet is a GRID of many small frames in time order (left to right, top to bottom), each
+with its own yellow time stamp. The same title/banner/logo repeating in every tile is normal - it is one banner on every
+frame, NOT a glitch. Only call something a layout problem if a single tile looks broken on its own.
+The singing voice sometimes skips a lyric line; the video then deliberately shows NO caption for that line. A line missing
+from the captions is therefore normal and NOT a problem (only report it if the picture or the length is cut).
+
 Judge the WHOLE thing: picture quality, how good and lively the animation looks (camera, dancing, friends popping in),
 whether the captions track the song, and the overall premium feel - not just whether anything is technically broken.
 Report anything abnormal too: black/dark or glitched frames, the camera inside an object, a missing or broken character,

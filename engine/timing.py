@@ -19,7 +19,8 @@ tempo, beats = librosa.beat.beat_track(y=y, sr=sr, units="time", start_bpm=plan.
 tempo = float(np.atleast_1d(tempo)[0])
 norm = lambda s: re.sub(r"[^a-z0-9']", "", s.lower())
 m = WhisperModel("small.en", device="cpu", compute_type="int8")
-segs, _ = m.transcribe(a.voice, language="en", word_timestamps=True, beam_size=5,
+voice16, _ = librosa.load(a.voice, sr=16000, mono=True)   # hand Whisper the samples (no PyAV version issues)
+segs, _ = m.transcribe(voice16.astype(np.float32), language="en", word_timestamps=True, beam_size=5,
                        initial_prompt=" ".join(plan.get("hint_words", []))[:200] or None)
 words = [{"w": norm(w.word), "start": round(w.start, 2), "end": round(w.end, 2)} for s in segs for w in (s.words or []) if norm(w.word)]
 print(f"{len(beats)} beats at ~{tempo:.0f} bpm, {len(words)} words heard")

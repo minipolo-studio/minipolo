@@ -105,7 +105,7 @@ def store(work, test=False):
 def refill(kind):
     if not (ROOT / "state" / "LIVE").exists():
         return
-    target = int(os.environ.get("BUFFER_TARGET") or 2)   # per kind (song, lesson)
+    target = int(os.environ.get("BUFFER_TARGET") or 4)   # per kind (song, lesson)
     have = sum(n.startswith(kind + "__") for n in assets())
     runs = json.loads(run("gh", "run", "list", "-w", "make-video.yml", "-L", "40", "--json", "databaseId,displayTitle,status").stdout)
     busy = sum(r["displayTitle"].startswith(f"buffer fill [{kind}]") and r["status"] != "completed"

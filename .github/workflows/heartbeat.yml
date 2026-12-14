@@ -15,7 +15,7 @@ jobs:
     if: vars.PAUSED != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 345
-    env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}", R: "${{ github.repository }}" }
+    env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}", R: "${{ github.repository }}", BUFFER_TARGET: "${{ vars.BUFFER_TARGET }}" }
     steps:
       - uses: actions/checkout@v4
       - name: Keep time
@@ -42,6 +42,7 @@ jobs:
             if [ "$(date -u +%u)" -eq $((WD + 1)) ] && [ "$(date -u +%H)" -ge 6 ] && [ "$(mins_since compile.yml compile)" -ge 8000 ]; then
               gh workflow run compile.yml -R "$R" --ref main
             fi
+            python3 engine/topup.py   # keep the backup buffer filling
             sleep 600
           done
       - name: Hand over to the next heartbeat

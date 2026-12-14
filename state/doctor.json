@@ -28,5 +28,15 @@
   "kind": "quota",
   "summary": "YouTube upload failed because the account or API quota has reached its daily video upload limit.",
   "action": "already a retry - opened an issue"
+ },
+ {
+  "run": "49238613127",
+  "date": "2026-12-14 09:15",
+  "failed": [
+   "publish / Overlay any patched chunks (frames-patch-<target> from a patch-video run, over the originals)"
+  ],
+  "kind": "transient",
+  "summary": "The 'gh run download' command failed to extract a frame because the file already existed in the target directory, which is likely a transient filesystem or runner glitch.",
+  "action": "re-ran the video once"
  }
 ]

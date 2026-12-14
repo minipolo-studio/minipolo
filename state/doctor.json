@@ -18,5 +18,15 @@
   "kind": "needs_user",
   "summary": "The workflow step has a syntax error in an inline Python snippet calculating font size due to a missing closing parenthesis. Because workflow YAML files cannot be modified by the automation, the repository owner needs to fix it.",
   "action": "opened an issue for you"
+ },
+ {
+  "run": "49180410055",
+  "date": "2026-12-14 02:13",
+  "failed": [
+   "publish / Upload to YouTube (made for kids)"
+  ],
+  "kind": "quota",
+  "summary": "YouTube upload failed because the account or API quota has reached its daily video upload limit.",
+  "action": "already a retry - opened an issue"
  }
 ]

@@ -83,7 +83,8 @@ apple_root.location.z = -50
 SLOTS = ([(2.2, 0.45), (-2.4, 0.1), (1.6, -0.95), (-2.0, -0.9), (2.7, -0.35)] if BIG else
          [(0.8, 0.2), (2.1, -0.25), (-2.4, 0.1), (1.3, -1.0), (-2.0, -0.9)])
 if VERT:   # inside the narrow portrait frame, in front of / beside Polo and the letter
-    SLOTS = ([(0.05, 2.0), (-1.2, 1.7), (1.3, 1.7), (0.6, 2.6), (-0.5, 2.6)] if BIG else
+    # with a big letter the props stand IN FRONT: behind Polo and the letter they were hidden (reviewer: ant and alligator missing)
+    SLOTS = ([(-0.02, -1.15), (-0.6, -0.7), (0.4, -0.55), (0.65, -1.2), (-0.65, -1.3)] if BIG else
              [(0.85, 0.15), (1.05, -0.85), (-0.1, -1.1), (-1.15, -0.9), (1.2, 0.9)])
 cast = []   # (root, appear_time, is_animal, base_scale)
 rs = random.Random(5)
@@ -97,7 +98,7 @@ for k, item in enumerate(P.get("props", [])[:5]):
     first_t = (times(*words_for(name))[:1] or [3.0 + 4 * k])[0]
     for j in range(n):
         if n == 1:
-            x, y = SLOTS[k % len(SLOTS)]; sc = 1.0 if not VERT else 0.85; at = first_t
+            x, y = SLOTS[k % len(SLOTS)]; sc = 1.0 if not VERT else (0.55 if BIG else 0.85); at = first_t
         else:  # counting: a row in front, one more on each counting word
             row, col = divmod(j, 5)            # two neat rows of up to 5, right of Polo
             x, y = (0.25 + col * 0.55, -0.75 - row * 0.5) if not VERT else (-0.25 + col * 0.34, -1.0 - row * 0.42); sc = 0.45 if not VERT else 0.34
@@ -373,7 +374,7 @@ def pose(frame):
         target.location = (c_[3], c_[4], c_[5] + (0.45 if NIGHT else 0))
     elif VERT:   # portrait: tighter on Polo and the big letter
         cam.location = (-0.02 + 0.06 * math.sin(t * 0.2), -4.0 + 0.25 * cw, 1.4)
-        target.location = (-0.02, 0.3, 1.05)
+        target.location = (-0.02, 0.3, 0.6 if BIG and cast else 1.05)   # aim lower: front props stay above the captions
     else:
         cam.location = (-0.2 + 0.35 * math.sin(t * 0.15) + (0.3 if NIGHT else 0), -6.3 + 0.9 * cw + 0.25 * math.sin(t * 0.1),
                         1.5 - 0.1 * cw + (0.3 if NIGHT else 0))

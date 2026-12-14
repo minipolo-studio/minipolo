@@ -106,7 +106,7 @@ elif series == "alphabet":
     else:
         j = ask(
             f"Write a 2-minute spoken lesson where Polo teaches the letter {L}. 18-24 short lines for Polo to say, in order: "
-            f"greet the kids and say 'Welcome to Mini Polo!'; show big {L} and small {L.lower()}; say the sound three times; draw {L} in the air "
+            f"greet the kids and say 'Welcome to Mini Polo!'; show big {L} (never mention the small/lowercase letter: only the capital is on screen); say the sound three times; draw {L} in the air "
             f"together step by step; then for each of these, ask 'What's this?' on one line and answer it on the next line, spelled exactly: "
             f"{', '.join(props) or '(no objects - use jump and other actions)'}; ask the kids to say each word with Polo; one clap-along line "
             "('Clap with me! Clap, clap, clap!'); a quick recap; and a goodbye ('See you next time on Mini Polo!'). "
@@ -114,7 +114,7 @@ elif series == "alphabet":
         lines = [tidy(x) for x in j["lines"] if tidy(x)]
         plan.update(title=tidy(j.get("title") or f"Learn the Letter {L}"), lines=lines, lyrics="[Lesson]\n" + "\n".join(lines), mood="learn", bpm=100)
         plan["yt_title"] = f"Learn the Letter {L} with Polo" + (f" | {names}" if names else "") + " | Phonics for Toddlers | Mini Polo"
-        plan["learn"] = f"Recognise big {L} and small {L.lower()}, say its sound, and learn {L} words."
+        plan["learn"] = f"Recognise the letter {L}, say its sound, and learn {L} words."
 
 elif series == "numbers":
     n = int(FORCE.split(":")[1]) if FORCE else (get(f"numbers_{kind}") + SKIP) % 10 + 1

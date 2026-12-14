@@ -1,0 +1,20 @@
+# Blender for the render jobs: cached between runs, and patient when download.blender.org answers 403.
+name: blender
+description: Install Blender 4.2 LTS into /tmp/blender
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      with: { path: /tmp/b.tar.xz, key: blender-4.2.3-linux-x64 }
+    - shell: bash
+      run: |
+        sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxkbcommon0 libxrender1 libxxf86vm1 libxfixes3 libsm6 libgl1 libegl1 >/dev/null
+        if ! xz -t /tmp/b.tar.xz 2>/dev/null; then
+          ok=""
+          for wait in 30 90 180 300 600 0; do
+            curl -fsSL -o /tmp/b.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz && xz -t /tmp/b.tar.xz && { ok=1; break; }
+            rm -f /tmp/b.tar.xz; echo "Blender download failed, waiting ${wait}s"; sleep $wait
+          done
+          [ -n "$ok" ] || { echo "could not download Blender"; exit 1; }
+        fi
+        mkdir -p /tmp/blender && tar -xf /tmp/b.tar.xz -C /tmp/blender --strip-components=1

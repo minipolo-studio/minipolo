@@ -1,5 +1,7 @@
 {
  "song_turn": 5,
  "alphabet_song": 4,
- "numbers_song": 1
+ "numbers_song": 1,
+ "lesson_turn": 1,
+ "alphabet_lesson": 1
 }

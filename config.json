@@ -10,14 +10,22 @@
    4
   ],
   "lesson_slot_utc": [
-   11,
-   15
+   0,
+   0
   ],
   "song_rotation": [
    "alphabet",
    "rhymes",
    "alphabet",
-   "numbers"
+   "themes",
+   "alphabet",
+   "themes",
+   "alphabet",
+   "numbers",
+   "alphabet",
+   "rhymes",
+   "alphabet",
+   "themes"
   ],
   "lesson_rotation": [
    "alphabet",
@@ -25,7 +33,14 @@
   ],
   "yt_shorts_per_video": 4,
   "ig_reels_per_video": 4,
-  "compilation_weekday_utc": 6
+  "compilation_weekday_utc": 6,
+  "song2_slot_utc": [
+   12,
+   16
+  ],
+  "buffer_kinds": [
+   "song"
+  ]
  },
  "playlists": {
   "alphabet": "ABC Songs for Kids | Mini Polo",
@@ -33,7 +48,8 @@
   "numbers": "Counting Songs for Kids | Mini Polo",
   "numbers_lesson": "Learn Numbers with Mini Polo",
   "rhymes": "Nursery Rhymes | Mini Polo",
-  "compilation": "Mini Polo Song Compilations"
+  "compilation": "Mini Polo Song Compilations",
+  "themes": "Fun Songs for Kids | Mini Polo"
  },
  "letters": {
   "A": [
@@ -178,5 +194,247 @@
   "kokoro_voice": "af_sky",
   "exaggeration": 0.85,
   "cfg": 0.3
- }
+ },
+ "themes": [
+  {
+   "id": "farm_sounds",
+   "title": "Farm Animal Sounds",
+   "brief": "farm animals and the sounds they make (moo, oink, baa, quack)",
+   "props": [
+    "cow",
+    "pig",
+    "sheep",
+    "duck"
+   ],
+   "scene": "day",
+   "mood": "bouncy",
+   "bpm": 112,
+   "learn": "Farm animals and the sounds they make."
+  },
+  {
+   "id": "colors",
+   "title": "The Colors Song",
+   "brief": "learning colours with fruit and leaves: a red apple, a yellow banana, purple grapes, a green leaf",
+   "props": [
+    "apple",
+    "banana",
+    "grapes",
+    "leaf"
+   ],
+   "scene": "day",
+   "mood": "bouncy",
+   "bpm": 110,
+   "learn": "Colors: red, yellow, purple and green."
+  },
+  {
+   "id": "fruit",
+   "title": "Yummy Fruit Song",
+   "brief": "yummy fruit and saying what we like",
+   "props": [
+    "pear",
+    "lemon",
+    "watermelon",
+    "orange"
+   ],
+   "scene": "day",
+   "mood": "party",
+   "bpm": 116,
+   "learn": "Names of fruits and healthy snacks."
+  },
+  {
+   "id": "weather",
+   "title": "Sunny Rainy Cloudy Day",
+   "brief": "the weather: sun, clouds, rain with an umbrella, and a rainbow after",
+   "props": [
+    "sun",
+    "cloud",
+    "umbrella",
+    "rainbow"
+   ],
+   "scene": "day",
+   "mood": "bouncy",
+   "bpm": 108,
+   "learn": "Weather words: sunny, cloudy, rainy."
+  },
+  {
+   "id": "ocean",
+   "title": "Ocean Friends",
+   "brief": "friends who live in and on the sea, swimming and sailing",
+   "props": [
+    "fish",
+    "whale",
+    "turtle",
+    "boat"
+   ],
+   "scene": "day",
+   "mood": "bouncy",
+   "bpm": 104,
+   "learn": "Sea animals and how they move."
+  },
+  {
+   "id": "bedtime",
+   "title": "Goodnight Little Star",
+   "brief": "a gentle bedtime song: the moon, the stars, an owl and a sleepy bear say goodnight",
+   "props": [
+    "moon",
+    "star",
+    "owl",
+    "bear"
+   ],
+   "scene": "night",
+   "mood": "lullaby",
+   "bpm": 76,
+   "learn": "A calm bedtime routine: saying goodnight."
+  },
+  {
+   "id": "vehicles",
+   "title": "Things That Go",
+   "brief": "things that go: a car, a van, a boat and a rocket, and the sounds they make (beep, vroom, whoosh)",
+   "props": [
+    "car",
+    "van",
+    "boat",
+    "rocket"
+   ],
+   "scene": "day",
+   "mood": "party",
+   "bpm": 118,
+   "learn": "Vehicles and how they move."
+  },
+  {
+   "id": "zoo",
+   "title": "Zoo Parade",
+   "brief": "a parade of zoo animals marching and moving in their own way",
+   "props": [
+    "lion",
+    "zebra",
+    "alligator",
+    "owl"
+   ],
+   "scene": "day",
+   "mood": "party",
+   "bpm": 114,
+   "learn": "Zoo animals and how they move."
+  },
+  {
+   "id": "bugs",
+   "title": "Little Garden Bugs",
+   "brief": "tiny garden creatures: a buzzing bee, a marching ant, a spider and a slow snail",
+   "props": [
+    "bee",
+    "ant",
+    "spider",
+    "snail"
+   ],
+   "scene": "day",
+   "mood": "bouncy",
+   "bpm": 110,
+   "learn": "Tiny creatures in the garden."
+  },
+  {
+   "id": "party",
+   "title": "Happy Birthday Party",
+   "brief": "a happy party with balloons, cake, a gift and a party hat (do not sing the Happy Birthday song itself)",
+   "props": [
+    "balloon",
+    "cake",
+    "gift",
+    "hat"
+   ],
+   "scene": "day",
+   "mood": "party",
+   "bpm": 120,
+   "learn": "Celebrating with friends."
+  },
+  {
+   "id": "dance",
+   "title": "Drum and Dance",
+   "brief": "making music: banging a drum, playing a xylophone, stars and hearts, dancing along",
+   "props": [
+    "drum",
+    "xylophone",
+    "star",
+    "heart"
+   ],
+   "scene": "day",
+   "mood": "party",
+   "bpm": 118,
+   "learn": "Rhythm and clapping to a beat."
+  },
+  {
+   "id": "toys",
+   "title": "Toy Box Song",
+   "brief": "favourite toys: a bear, a ball, a kite and a toy car, sharing and playing together",
+   "props": [
+    "bear",
+    "ball",
+    "kite",
+    "car"
+   ],
+   "scene": "day",
+   "mood": "bouncy",
+   "bpm": 112,
+   "learn": "Toys and sharing with friends."
+  },
+  {
+   "id": "garden",
+   "title": "In the Garden",
+   "brief": "a happy garden: flowers, a tall tree, a green leaf and a bird's nest",
+   "props": [
+    "flower",
+    "tree",
+    "leaf",
+    "nest"
+   ],
+   "scene": "day",
+   "mood": "bouncy",
+   "bpm": 104,
+   "learn": "Plants and nature around us."
+  },
+  {
+   "id": "pond",
+   "title": "Pond Friends",
+   "brief": "pond friends: a duck, a frog, a fish and a turtle, splashing and hopping",
+   "props": [
+    "duck",
+    "frog",
+    "fish",
+    "turtle"
+   ],
+   "scene": "day",
+   "mood": "bouncy",
+   "bpm": 108,
+   "learn": "Pond animals and how they move."
+  },
+  {
+   "id": "morning",
+   "title": "Good Morning Farm",
+   "brief": "a sunny morning on the farm: eggs in the nest, milk in the pail, a cow saying good morning",
+   "props": [
+    "egg",
+    "nest",
+    "cow",
+    "pail"
+   ],
+   "scene": "day",
+   "mood": "bouncy",
+   "bpm": 106,
+   "learn": "Morning routines and farm life."
+  },
+  {
+   "id": "kind",
+   "title": "Kindness Song",
+   "brief": "being kind: sharing, saying please and thank you, giving a gift and a flower to a friend, hugging with a big heart",
+   "props": [
+    "heart",
+    "gift",
+    "flower",
+    "crown"
+   ],
+   "scene": "day",
+   "mood": "bouncy",
+   "bpm": 100,
+   "learn": "Kindness: sharing and saying please and thank you."
+  }
+ ]
 }

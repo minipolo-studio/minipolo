@@ -18,7 +18,8 @@ if any(r["status"] != "completed" for r in runs):
 else:
     target = int(os.environ.get("BUFFER_TARGET") or 4)
     stored = assets()
-    have = {k: sum(n.startswith(k + "__") for n in stored) for k in ("song", "lesson")}
+    kinds = json.load(open("config.json"))["daily"].get("buffer_kinds", ["song", "lesson"])   # only the kinds that are scheduled
+    have = {k: sum(n.startswith(k + "__") for n in stored) for k in kinds}
     print("top-up: buffer " + ", ".join(f"{k} {n}/{target}" for k, n in have.items()))
     for kind in sorted(have, key=have.get):   # the emptiest kind first
         if have[kind] < target and not recently(kind):

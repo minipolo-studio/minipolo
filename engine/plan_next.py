@@ -61,6 +61,14 @@ def song_template(big, things, sound=None, counting=None):
             f"\n[Chorus]\nClap, clap, clap with Polo!\nJump, jump, jump with Polo!\nSing it loud and sing it proud,\nMini Polo, say it loud!\n\n[Outro]\nHooray for {big}!")
 
 
+def theme_template(title, things):
+    t = list(things) + list(things)
+    return ("[Verse 1]\nLet's sing with Polo, here we go!\n" + f"I see a {t[0]}, I see a {t[1]},\nClap your hands and jump up high,\nWave to the {t[2]}, hooray, hooray!\n"
+            "\n[Chorus]\nClap, clap, clap with Polo!\nJump, jump, jump with Polo!\nSing it loud and sing it proud,\nMini Polo, say it loud!\n"
+            f"\n[Verse 2]\nHello {t[3]}, hello {t[0]},\nPolo loves them, so do we!\nSpin around and touch the ground,\nSing along, hooray!\n"
+            "\n[Chorus]\nClap, clap, clap with Polo!\nJump, jump, jump with Polo!\nSing it loud and sing it proud,\nMini Polo, say it loud!\n\n[Outro]\nHooray for " + title + "!")
+
+
 def lesson_template(big, things, counting=None):
     L = ["Hello friends! Welcome to Mini Polo!", f"Today we are learning {big}!", f"Look! Here is big {big}!"]
     if counting:
@@ -86,6 +94,24 @@ if kind == "song" and series == "rhymes":
                 mood=r.get("mood", "bouncy"), props=[{"prop": p, "count": 1} for p in r["props"]], original=False)
     plan["yt_title"] = f"{r['title']} | Nursery Rhymes for Kids | Mini Polo"
     plan["learn"] = "Sing along with a classic nursery rhyme - rhythm, rhyme and new words."
+
+elif kind == "song" and series == "themes":
+    TH = CFG["themes"]
+    th = next((t for t in TH if FORCE and t["id"] == FORCE.split(":")[1]), None) or TH[(get("themes_song") + SKIP) % len(TH)]
+    props = th["props"]; names = ", ".join(p.title() for p in props)
+    plan.update(item=th["id"], big="", props=[{"prop": p, "count": 1} for p in props], original=True, scene=th.get("scene", "day"),
+                mood=th.get("mood", "bouncy"), bpm=th.get("bpm", 110))
+    j = ask(
+        f"Write an ORIGINAL, catchy sing-along song for toddlers called '{th['title']}' about {th['brief']}. Name these things, spelled "
+        f"exactly like this, each at least once in Verse 1 and again later: {', '.join(props)}. Use simple, repeating words a 2-year-old can "
+        "copy, and include one easy action for each verse (clap, jump, spin, wave). Include the words 'clap', 'jump' and 'hooray' somewhere "
+        "and the name 'Mini Polo' once in the chorus. Do not copy or imitate any existing song. Structure with tags on their own lines: "
+        "[Verse 1] (4 lines), [Chorus] (4 lines), [Verse 2] (4 lines), [Chorus] (same 4 lines), [Outro] (1-2 lines). Lines of 4-8 words. "
+        'JSON: {"title": "...", "lyrics": "..."}',
+        {"title": th["title"], "lyrics": theme_template(th["title"], props)})
+    plan.update(title=tidy(j.get("title") or th["title"]), lyrics=j["lyrics"])
+    plan["yt_title"] = f"{plan['title']} | {names} | Songs for Kids | Mini Polo"
+    plan["learn"] = th["learn"]
 
 elif series == "alphabet":
     L = FORCE.split(":")[1] if FORCE else LETTERS[(get(f"alphabet_{kind}") + SKIP) % 26]

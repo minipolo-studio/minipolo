@@ -33,9 +33,33 @@ def published_titles(days=20):
     return {e["title"] for e in load("state/published.json", []) if not e.get("held") and e["date"] >= since}
 
 
+def item(video_id):
+    """'20261215-song-alphabet-d' -> 'alphabet-d': the letter / number / rhyme / theme, whatever format it was made in."""
+    return video_id.split("-", 2)[-1]
+
+
+def public_log():
+    return [e for e in load("state/published.json", []) if not e.get("held")]
+
+
+def recent_items(days=20):
+    since = (dt.datetime.utcnow() - dt.timedelta(days=days)).strftime("%Y-%m-%d")
+    return {item(e["id"]) for e in public_log() if e["date"] >= since}
+
+
+def order(names):
+    """Oldest first, but alternate: after a letter song comes a rhyme / theme / numbers song, and the other way round."""
+    last = next((e for e in reversed(public_log()) if e.get("kind") == "song"), None)
+    had_letter = bool(last) and last.get("series") == "alphabet"
+    return sorted(names, key=lambda n: (("-alphabet-" in n) == had_letter, n))
+
+
 def take(kind):
     # names are <kind>__<UTC stamp>__<id>.tar, so sorting = oldest first
-    for name in [n for n in assets() if n.startswith(kind + "__")]:
+    for name in order([n for n in assets() if n.startswith(kind + "__")]):
+        if item(name[:-4].split("__")[-1]) in recent_items():
+            print("this letter / song was already posted, leaving it in the buffer:", name)
+            continue
         run("gh", "release", "download", TAG, "-p", name, "-D", "/tmp", "--clobber")
         with tarfile.open(f"/tmp/{name}") as t:
             t.extractall(ROOT, filter="data")

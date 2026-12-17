@@ -195,6 +195,8 @@ jobs:
 
   render:
     needs: pick
+    # without this, one failed singer (audio a or b) makes GitHub skip rendering although pick kept the other
+    if: ${{ !cancelled() && needs.pick.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
     strategy:

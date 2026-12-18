@@ -1,9 +1,10 @@
 {
- "song_turn": 11,
+ "song_turn": 12,
  "alphabet_song": 7,
  "numbers_song": 2,
  "lesson_turn": 5,
  "alphabet_lesson": 3,
  "numbers_lesson": 2,
- "rhymes": 2
+ "rhymes": 2,
+ "themes_song": 1
 }
